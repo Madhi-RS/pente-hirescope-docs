@@ -1,525 +1,1065 @@
-No	Table				
-1	pente_workspace				
-	Column	Purpose	PK	FK	Data Type
-	workspace_id	The fixed Pente workspace scope	PK	-	UUID
-	steward_business_id	Authoritative Steward business identifier	-	-	VARCHAR(255)
-	status	ACTIVE or DISABLED	-	-	VARCHAR(20)
-	created_at	Workspace audit time	-	-	TIMESTAMPTZ
+No	Table	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+1	organizations	Existing single Pente organisation; maps to the current Prisma Organization model				M0 EXISTING	Exactly one configured Pente organisation; unique steward_business_id	FS-01
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	id	Stable primary key	PK	-	UUID	Yes		FS-01
+	steward_business_id	Unique Steward business identifier	-	-	VARCHAR(255)	Yes		FS-01
+	active	Current module availability	-	-	BOOLEAN	Yes		FS-01
+	updated_at	Last update	-	-	TIMESTAMPTZ	Yes		FS-01
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-01
 
-2	staff_directory_projection				
-	Column	Purpose	PK	FK	Data Type
-	staff_id	HireScope reference to a Steward person	PK	-	UUID
-	workspace_id	Fixed Pente scope	-	FK -> pente_workspace.workspace_id	UUID
-	steward_person_id	Authoritative Steward person identifier	-	-	VARCHAR(255)
-	display_name	Current directory display name	-	-	VARCHAR(255)
-	unit_id	Current Steward unit reference	-	-	VARCHAR(255)
-	manager_steward_person_id	Current Steward manager reference	-	-	VARCHAR(255)
-	synchronized_at	Last authorised directory read	-	-	TIMESTAMPTZ
+2	identities	Existing Steward person identity reference				M0 EXISTING	No local password; unique steward_person_id	FS-01
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	id	Stable primary key	PK	-	UUID	Yes		FS-01
+	steward_person_id	Unique Steward person identifier	-	-	VARCHAR(255)	Yes		FS-01
+	updated_at	Last update	-	-	TIMESTAMPTZ	Yes		FS-01
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-01
 
-3	member_access_projection				
-	Column	Purpose	PK	FK	Data Type
-	membership_id	Pente member access projection	PK	-	UUID
-	staff_id	Member identity	-	FK -> staff_directory_projection.staff_id	UUID
-	steward_role_id	Authoritative Steward module-role reference	-	-	VARCHAR(255)
-	membership_status	ACTIVE, INACTIVE, or REVOKED	-	-	VARCHAR(20)
-	effective_at	Role or membership effective time	-	-	TIMESTAMPTZ
-	reason	Required lifecycle reason where applicable	-	-	TEXT
+3	memberships	Existing organisation membership; retain current Steward state				M0 EXISTING	Unique (organization_id, identity_id); revoke on confirmed disablement	FS-01/02
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	id	Stable primary key	PK	-	UUID	Yes		FS-01/02
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-01/02
+	identity_id	Steward person identity	-	FK -> identities.id	UUID	Yes		FS-01/02
+	active	Current access state	-	-	BOOLEAN	Yes		FS-01/02
+	steward_membership_id	Confirmed Steward membership reference	-	-	VARCHAR(255)	No		FS-01/02
+	status_checked_at	Last authoritative status check	-	-	TIMESTAMPTZ	No		FS-01/02
+	updated_at	Last update	-	-	TIMESTAMPTZ	Yes		FS-01/02
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-01/02
 
-4	workflow_role_assignments				
-	Column	Purpose	PK	FK	Data Type
-	assignment_id	Scoped recruitment-role assignment	PK	-	UUID
-	membership_id	Assigned staff member	-	FK -> member_access_projection.membership_id	UUID
-	role	ORGANISATION_OWNER, ORGANISATION_ADMIN, HR, HIRING_MANAGER, HIRING_REVIEWER, HIRING_APPROVER, or INTERVIEWER	-	-	VARCHAR(40)
-	scope_type	WORKSPACE, REQUISITION, OPENING, STAGE, or APPLICATION	-	-	VARCHAR(30)
-	scope_id	Relevant workflow object	-	-	UUID
-	assigned_by_membership_id	Authorised assigning admin	-	FK -> member_access_projection.membership_id	UUID
-	assignment_reason	Required reason for reviewer or approver changes	-	-	TEXT
-	status	ACTIVE or REVOKED	-	-	VARCHAR(20)
-	steward_event_id	Role-change event correlation	-	-	VARCHAR(255)
+4	membership_roles	Existing role projection; extend beyond current three-role enum to seven staff roles; applicant guest stays separate				M0 EXISTING	Unique active (membership_id, role); role writes only through confirmed Steward path	FS-01/02
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	id	Stable primary key	PK	-	UUID	Yes		FS-01/02
+	membership_id	Granted member	-	FK -> memberships.id	UUID	Yes		FS-01/02
+	role	Current organisation role	-	-	VARCHAR(40)	Yes		FS-01/02
+	steward_grant_id	Authoritative grant reference	-	-	VARCHAR(255)	No		FS-01/02
+	effective_at	Grant effective time	-	-	TIMESTAMPTZ	No		FS-01/02
+	revoked_at	Revocation time	-	-	TIMESTAMPTZ	No		FS-01/02
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-01/02
 
-5	recruitment_access_requests				
-	Column	Purpose	PK	FK	Data Type
-	access_request_id	Organisation-level access request	PK	-	UUID
-	requester_membership_id	Member requesting access	-	FK -> member_access_projection.membership_id	UUID
-	requested_role	Requested HR or Hiring Manager role	-	-	VARCHAR(40)
-	reviewed_by_membership_id	Organisation Admin or Steward admin	-	FK -> member_access_projection.membership_id	UUID
-	status	PENDING, APPROVED, REJECTED, or REVOKED	-	-	VARCHAR(20)
-	reason	Decision or revocation reason	-	-	TEXT
-	steward_task_id	Ask correlation when an ask is used	-	-	VARCHAR(255)
+5	auth_sessions	Retained linked-mode opaque session table; not used by active Steward fragment pages				M0 EXISTING LEGACY	Retain safely until lifecycle decision; do not reactivate cookie login	FS-01
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	id	Stable primary key	PK	-	UUID	Yes		FS-01
+	organization_id	Former trusted organisation	-	FK -> organizations.id	UUID	Yes		FS-01
+	identity_id	Former authenticated person	-	FK -> identities.id	UUID	Yes		FS-01
+	session_hash	Opaque legacy cookie hash	-	-	VARCHAR(255)	Yes		FS-01
+	steward_session_ciphertext	Protected legacy session material	-	-	BYTEA	Yes		FS-01
+	expires_at	Session expiry	-	-	TIMESTAMPTZ	Yes		FS-01
+	revoked_at	Revocation	-	-	TIMESTAMPTZ	No		FS-01
+	updated_at	Last update	-	-	TIMESTAMPTZ	Yes		FS-01
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-01
 
-6	recruitment_policy_versions				
-	Column	Purpose	PK	FK	Data Type
-	policy_version_id	Immutable Owner policy version	PK	-	UUID
-	workspace_id	Fixed Pente scope	-	FK -> pente_workspace.workspace_id	UUID
-	policy_type	WORKFLOW_GUARDRAIL, DELIVERY, CONSENT, RETENTION, or LEGAL_HOLD	-	-	VARCHAR(40)
-	policy_body	Versioned settings, stages, rubrics, timing, and allowed modes	-	-	JSONB
-	created_by_membership_id	Organisation Owner	-	FK -> member_access_projection.membership_id	UUID
-	status	DRAFT, ACTIVE, or RETIRED	-	-	VARCHAR(20)
-	created_at	Version creation time	-	-	TIMESTAMPTZ
+6	auth_signin_attempts	Retained linked-mode PKCE attempt table; Steward now owns browser sign-in				M0 EXISTING LEGACY	Retain safely until lifecycle decision; no new linked-mode attempts	FS-01
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	id	Stable primary key	PK	-	UUID	Yes		FS-01
+	state	Unique legacy callback state	-	-	VARCHAR(255)	Yes		FS-01
+	verifier_ciphertext	Encrypted legacy PKCE verifier	-	-	BYTEA	Yes		FS-01
+	selected_business_id	Former selected business	-	-	VARCHAR(255)	No		FS-01
+	expires_at	Attempt expiry	-	-	TIMESTAMPTZ	Yes		FS-01
+	consumed_at	One-time consumption	-	-	TIMESTAMPTZ	No		FS-01
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-01
 
-7	requisition_templates				
-	Column	Purpose	PK	FK	Data Type
-	template_id	Reusable Owner-approved requisition template	PK	-	UUID
-	policy_version_id	Guardrail policy that owns the template	-	FK -> recruitment_policy_versions.policy_version_id	UUID
-	template_name	Human-readable template name	-	-	VARCHAR(150)
-	template_body	Default stages, evidence areas, weights, and limits	-	-	JSONB
-	active	Whether the template may be used for new requisitions	-	-	BOOLEAN
+7	steward_nonces	Existing replay protection for Steward events				M0 EXISTING	Unique nonce	FS-01/18
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	nonce	Stable primary key	PK	-	VARCHAR(255)	Yes		FS-01/18
+	expires_at	Replay-expiry instant	-	-	TIMESTAMPTZ	Yes		FS-01/18
 
-8	job_requisitions				
-	Column	Purpose	PK	FK	Data Type
-	requisition_id	Hiring request	PK	-	UUID
-	created_by_membership_id	Hiring Manager creator	-	FK -> member_access_projection.membership_id	UUID
-	template_id	Approved template used for the request	-	FK -> requisition_templates.template_id	UUID
-	current_version_id	Current immutable requisition version	-	FK -> requisition_versions.requisition_version_id	UUID
-	status	DRAFT, IN_REVIEW, RETURNED, APPROVED, or WITHDRAWN	-	-	VARCHAR(20)
-	approved_budget_amount	Budget used by the mandatory pre-offer gate	-	-	NUMERIC(12,2)
-	seniority_flag	Whether the senior-role gate applies	-	-	BOOLEAN
-	created_at	Lifecycle audit time	-	-	TIMESTAMPTZ
+8	steward_event_deliveries	Existing inbound Steward event deduplication				M0 EXISTING	Unique event ID; idempotent processing	FS-01/18
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	id	Stable primary key	PK	-	UUID	Yes		FS-01/18
+	lease_until	Current processing lease	-	-	TIMESTAMPTZ	No		FS-01/18
+	processed	Processed flag	-	-	BOOLEAN	Yes		FS-01/18
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-01/18
 
-9	requisition_versions				
-	Column	Purpose	PK	FK	Data Type
-	requisition_version_id	Immutable submitted requisition version	PK	-	UUID
-	requisition_id	Parent requisition	-	FK -> job_requisitions.requisition_id	UUID
-	version_number	Monotonic resubmission number	-	-	INTEGER
-	job_definition	Role, headcount, criteria, and budget snapshot	-	-	JSONB
-	configuration	Pinned assessment, interview, and verification policy snapshot	-	-	JSONB
-	submitted_by_membership_id	Submitting Hiring Manager	-	FK -> member_access_projection.membership_id	UUID
-	submitted_at	Submission time	-	-	TIMESTAMPTZ
+9	staff_directory_projection	Read-through projection of Steward people, units, reporting lines and activity				M1 RELEASE	Unique (organization_id, steward_person_id); projection is not employee master	FS-02
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	staff_id	Stable primary key	PK	-	UUID	Yes		FS-02
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-02
+	steward_person_id	Authoritative person ID	-	-	VARCHAR(255)	Yes		FS-02
+	employee_id	Directory employee ID	-	-	VARCHAR(255)	Yes		FS-02
+	display_name	Current display name	-	-	VARCHAR(255)	Yes		FS-02
+	unit_id	Steward unit ID	-	-	VARCHAR(255)	No		FS-02
+	manager_steward_person_id	Reporting-line person ID	-	-	VARCHAR(255)	No		FS-02
+	active	Directory eligibility	-	-	BOOLEAN	Yes		FS-02
+	source_version	Directory revision	-	-	VARCHAR(255)	No		FS-02
+	synchronized_at	Last confirmed read	-	-	TIMESTAMPTZ	Yes		FS-02
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-02
 
-10	requisition_reviews				
-	Column	Purpose	PK	FK	Data Type
-	requisition_review_id	Reviewer recommendation for a requisition version	PK	-	UUID
-	requisition_version_id	Reviewed version	-	FK -> requisition_versions.requisition_version_id	UUID
-	recommendation_id	Immutable reviewer recommendation	-	FK -> workflow_recommendations.recommendation_id	UUID
-	decision_id	Approver decision	-	FK -> workflow_decisions.decision_id	UUID
-	steward_task_id	Reviewer task or ask correlation	-	-	VARCHAR(255)
+10	recruitment_access_requests	Admin-requested invitation, grant, revocation or member lifecycle action				M1 RELEASE	No fabricated successful Steward mutation	FS-02
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	access_request_id	Stable primary key	PK	-	UUID	Yes		FS-02
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-02
+	target_membership_id	Affected membership	-	FK -> memberships.id	UUID	No		FS-02
+	target_steward_person_id	Invitee identity	-	-	VARCHAR(255)	No		FS-02
+	action	INVITE GRANT REVOKE DEACTIVATE REINSTATE	-	-	VARCHAR(40)	Yes		FS-02
+	role	Role where relevant	-	-	VARCHAR(40)	No		FS-02
+	requested_by_membership_id	Admin actor	-	FK -> memberships.id	UUID	Yes		FS-02
+	reason	Required action reason	-	-	TEXT	Yes		FS-02
+	status	PENDING ACCEPTED REJECTED FAILED	-	-	VARCHAR(30)	Yes		FS-02
+	steward_reference	Confirmed external reference	-	-	VARCHAR(255)	No		FS-02
+	decided_at	Confirmed outcome time	-	-	TIMESTAMPTZ	No		FS-02
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-02
 
-11	job_openings				
-	Column	Purpose	PK	FK	Data Type
-	opening_id	Opening created from an approved requisition	PK	-	UUID
-	requisition_id	Approved parent requisition	-	FK -> job_requisitions.requisition_id	UUID
-	created_by_membership_id	Opening creator	-	FK -> member_access_projection.membership_id	UUID
-	active_version_id	Approved opening version	-	FK -> opening_versions.opening_version_id	UUID
-	target_headcount	Approved capacity	-	-	INTEGER
-	status	DRAFT, IN_REVIEW, APPROVED, PUBLISHED, SUSPENDED, CLOSED, or HISTORICAL	-	-	VARCHAR(20)
+11	workflow_actor_assignments	Version-scoped Reviewer/Approver assignment and application-scoped staff relationship				M1 RELEASE	Reviewer != Approver; Approver != creator; enforce subject lineage	FS-02/04/05/14
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	assignment_id	Stable primary key	PK	-	UUID	Yes		FS-02/04/05/14
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-02/04/05/14
+	subject_type	PACKAGE LISTING APPLICATION or LIFECYCLE	-	-	VARCHAR(40)	Yes		FS-02/04/05/14
+	subject_id	Exact subject	-	-	UUID	Yes		FS-02/04/05/14
+	subject_version_id	Submitted version reference	-	-	UUID	No		FS-02/04/05/14
+	membership_id	Assigned current member	-	FK -> memberships.id	UUID	Yes		FS-02/04/05/14
+	role	REVIEWER APPROVER HR or MANAGER	-	-	VARCHAR(40)	Yes		FS-02/04/05/14
+	assigned_by_membership_id	Assigning actor	-	FK -> memberships.id	UUID	Yes		FS-02/04/05/14
+	reason	Assignment or revocation reason	-	-	TEXT	No		FS-02/04/05/14
+	status	ACTIVE REVOKED EXPIRED	-	-	VARCHAR(20)	Yes		FS-02/04/05/14
+	effective_at	Effective instant	-	-	TIMESTAMPTZ	Yes		FS-02/04/05/14
+	revoked_at	Revocation instant	-	-	TIMESTAMPTZ	No		FS-02/04/05/14
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-02/04/05/14
 
-12	opening_versions				
-	Column	Purpose	PK	FK	Data Type
-	opening_version_id	Immutable opening configuration version	PK	-	UUID
-	opening_id	Parent opening	-	FK -> job_openings.opening_id	UUID
-	requisition_version_id	Approved requisition version inherited by the opening	-	FK -> requisition_versions.requisition_version_id	UUID
-	version_number	Version sequence	-	-	INTEGER
-	posting_definition	Channel, public page, role, and operational posting fields	-	-	JSONB
-	status	DRAFT, IN_REVIEW, RETURNED, APPROVED, or PUBLISHED	-	-	VARCHAR(20)
+12	recruitment_policy_versions	Owner workflow, delivery, retention and audit policy snapshots				M1 RELEASE	Unique (organization_id, policy_type, version_number); one active published version per category	FS-03
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	policy_version_id	Stable primary key	PK	-	UUID	Yes		FS-03
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-03
+	policy_type	WORKFLOW DELIVERY RETENTION AUDIT	-	-	VARCHAR(30)	Yes		FS-03
+	version_number	Monotonic category version	-	-	INTEGER	Yes		FS-03
+	policy_body	Validated settings	-	-	JSONB	Yes		FS-03
+	status	DRAFT PUBLISHED RETIRED	-	-	VARCHAR(20)	Yes		FS-03
+	published_by_membership_id	Owner publisher	-	FK -> memberships.id	UUID	No		FS-03
+	published_at	Effective instant	-	-	TIMESTAMPTZ	No		FS-03
+	change_note	Publication rationale	-	-	TEXT	No		FS-03
+	content_hash	Immutable snapshot digest	-	-	VARCHAR(64)	Yes		FS-03
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-03
 
-13	opening_stages				
-	Column	Purpose	PK	FK	Data Type
-	stage_id	Version-pinned opening stage	PK	-	UUID
-	opening_version_id	Owning opening version	-	FK -> opening_versions.opening_version_id	UUID
-	stage_order	Authorised stage order	-	-	INTEGER
-	stage_type	PRE_SCREEN, ASSESSMENT, LIVE_INTERVIEW, or other Owner-approved type	-	-	VARCHAR(40)
-	configuration	Questions, rubric, timing, attempts, consent, and recording rules	-	-	JSONB
+13	workflow_recommendations	Immutable named human Reviewer recommendation				M1 RELEASE	Only assigned Reviewer; one current recommendation per subject version	FS-04/05/06/08/10/12/13/14/15
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	recommendation_id	Stable primary key	PK	-	UUID	Yes		FS-04/05/06/08/10/12/13/14/15
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-04/05/06/08/10/12/13/14/15
+	subject_type	Decision subject category	-	-	VARCHAR(40)	Yes		FS-04/05/06/08/10/12/13/14/15
+	subject_id	Exact record	-	-	UUID	Yes		FS-04/05/06/08/10/12/13/14/15
+	subject_version_id	Exact submitted/evidence version	-	-	UUID	No		FS-04/05/06/08/10/12/13/14/15
+	reviewer_membership_id	Current assigned Reviewer	-	FK -> memberships.id	UUID	Yes		FS-04/05/06/08/10/12/13/14/15
+	outcome	Recommended result	-	-	VARCHAR(40)	Yes		FS-04/05/06/08/10/12/13/14/15
+	rationale	Nonempty reason	-	-	TEXT	Yes		FS-04/05/06/08/10/12/13/14/15
+	evidence_refs	Scoped evidence IDs	-	-	JSONB	Yes		FS-04/05/06/08/10/12/13/14/15
+	recorded_at	Recommendation instant	-	-	TIMESTAMPTZ	Yes		FS-04/05/06/08/10/12/13/14/15
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-04/05/06/08/10/12/13/14/15
 
-14	opening_panel_nominations				
-	Column	Purpose	PK	FK	Data Type
-	nomination_id	Proposed stage-specific interviewer	PK	-	UUID
-	opening_version_id	Opening version under review	-	FK -> opening_versions.opening_version_id	UUID
-	stage_id	Stage-specific assignment	-	FK -> opening_stages.stage_id	UUID
-	interviewer_membership_id	Eligible existing member	-	FK -> member_access_projection.membership_id	UUID
-	nominated_by_membership_id	Hiring Manager nominator	-	FK -> member_access_projection.membership_id	UUID
-	eligibility_status	PENDING, ELIGIBLE, CONFLICT, or INELIGIBLE	-	-	VARCHAR(20)
-	recommendation_id	Reviewer eligibility/conflict recommendation	-	FK -> workflow_recommendations.recommendation_id	UUID
-	decision_id	Approver panel decision	-	FK -> workflow_decisions.decision_id	UUID
+14	workflow_decisions	Immutable named human Approver decision				M1 RELEASE	Approver != Reviewer and creator; one final decision per subject version	FS-04/05/06/08/10/12/13/14/15
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	decision_id	Stable primary key	PK	-	UUID	Yes		FS-04/05/06/08/10/12/13/14/15
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-04/05/06/08/10/12/13/14/15
+	recommendation_id	Current recommendation	-	FK -> workflow_recommendations.recommendation_id	UUID	Yes		FS-04/05/06/08/10/12/13/14/15
+	subject_type	Decision subject category	-	-	VARCHAR(40)	Yes		FS-04/05/06/08/10/12/13/14/15
+	subject_id	Exact record	-	-	UUID	Yes		FS-04/05/06/08/10/12/13/14/15
+	subject_version_id	Exact submitted/evidence version	-	-	UUID	No		FS-04/05/06/08/10/12/13/14/15
+	approver_membership_id	Distinct assigned Approver	-	FK -> memberships.id	UUID	Yes		FS-04/05/06/08/10/12/13/14/15
+	outcome	Approved outcome	-	-	VARCHAR(40)	Yes		FS-04/05/06/08/10/12/13/14/15
+	reason	Nonempty reason	-	-	TEXT	Yes		FS-04/05/06/08/10/12/13/14/15
+	evidence_refs	Scoped evidence IDs	-	-	JSONB	Yes		FS-04/05/06/08/10/12/13/14/15
+	decided_at	Decision instant	-	-	TIMESTAMPTZ	Yes		FS-04/05/06/08/10/12/13/14/15
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-04/05/06/08/10/12/13/14/15
 
-15	opening_control_requests				
-	Column	Purpose	PK	FK	Data Type
-	control_request_id	Suspension, reactivation, or closure request	PK	-	UUID
-	opening_id	Affected opening	-	FK -> job_openings.opening_id	UUID
-	requested_by_membership_id	Hiring Reviewer requester	-	FK -> member_access_projection.membership_id	UUID
-	action	SUSPEND, REACTIVATE, or CLOSE	-	-	VARCHAR(20)
-	recommendation_id	Reviewer recommendation	-	FK -> workflow_recommendations.recommendation_id	UUID
-	decision_id	Approver decision	-	FK -> workflow_decisions.decision_id	UUID
-	executed_by_membership_id	Creator who executes the approved action	-	FK -> member_access_projection.membership_id	UUID
-	reason	Required request and decision reason	-	-	TEXT
+15	workflow_tasks	Named review, approval and operational work correlated with Steward task state				M1 RELEASE	Superseded version or revoked assignee cannot complete	FS-02/04/05/18
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	task_id	Stable primary key	PK	-	UUID	Yes		FS-02/04/05/18
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-02/04/05/18
+	subject_type	Work subject	-	-	VARCHAR(40)	Yes		FS-02/04/05/18
+	subject_id	Exact record	-	-	UUID	Yes		FS-02/04/05/18
+	subject_version_id	Version that task may act on	-	-	UUID	No		FS-02/04/05/18
+	assignee_membership_id	Current assignee	-	FK -> memberships.id	UUID	Yes		FS-02/04/05/18
+	task_type	Required action	-	-	VARCHAR(40)	Yes		FS-02/04/05/18
+	status	PENDING COMPLETED SUPERSEDED FAILED	-	-	VARCHAR(20)	Yes		FS-02/04/05/18
+	steward_task_id	External task correlation	-	-	VARCHAR(255)	No		FS-02/04/05/18
+	due_at	SLA deadline	-	-	TIMESTAMPTZ	No		FS-02/04/05/18
+	completed_at	Completion instant	-	-	TIMESTAMPTZ	No		FS-02/04/05/18
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-02/04/05/18
 
-16	applicants				
-	Column	Purpose	PK	FK	Data Type
-	applicant_id	Candidate identity in the recruitment domain	PK	-	UUID
-	steward_identity_id	Approved external identity or guest reference	-	-	VARCHAR(255)
-	contact_data	Applicant-provided contact data	-	-	JSONB
-	created_at	Identity creation time	-	-	TIMESTAMPTZ
+16	audit_events	Append-only security and business provenance				M1 RELEASE	Append-only; one of human guest or system actor; audit sensitive reads and denials	FS-01/18
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	audit_event_id	Stable primary key	PK	-	UUID	Yes		FS-01/18
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-01/18
+	actor_membership_id	Human actor	-	FK -> memberships.id	UUID	No		FS-01/18
+	guest_access_id	Guest actor	-	-	UUID	No		FS-01/18
+	system_actor	Published-policy worker identity	-	-	VARCHAR(80)	No		FS-01/18
+	authority_snapshot	Current grant and assignment	-	-	JSONB	Yes		FS-01/18
+	subject_type	Audited category	-	-	VARCHAR(40)	Yes		FS-01/18
+	subject_id	Affected object	-	-	UUID	No		FS-01/18
+	related_ids	Linked records	-	-	JSONB	No		FS-01/18
+	subject_version_id	Version acted on	-	-	UUID	No		FS-01/18
+	action	Attempted operation	-	-	VARCHAR(80)	Yes		FS-01/18
+	reason	Business or denial reason	-	-	TEXT	No		FS-01/18
+	outcome	SUCCESS DENIED FAILED	-	-	VARCHAR(30)	Yes		FS-01/18
+	correlation_id	Request correlation	-	-	VARCHAR(255)	Yes		FS-01/18
+	occurred_at	Immutable event time	-	-	TIMESTAMPTZ	Yes		FS-01/18
 
-17	applicant_workspace_contexts				
-	Column	Purpose	PK	FK	Data Type
-	context_id	Applicant-selected workspace context	PK	-	UUID
-	applicant_id	Applicant who selected the context	-	FK -> applicants.applicant_id	UUID
-	workspace_id	Fixed Pente workspace	-	FK -> pente_workspace.workspace_id	UUID
-	status	ACTIVE or REVOKED	-	-	VARCHAR(20)
+17	integration_operations	Durable provider request, callback and recovery state				M1 RELEASE	Unique (provider, idempotency_key); callback cannot decide hiring	FS-08/13/18
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	operation_id	Stable primary key	PK	-	UUID	Yes		FS-08/13/18
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-08/13/18
+	subject_type	Business object type	-	-	VARCHAR(40)	Yes		FS-08/13/18
+	subject_id	Affected object	-	-	UUID	Yes		FS-08/13/18
+	subject_version_id	Pinned version	-	-	UUID	No		FS-08/13/18
+	provider	STEWARD DOCKET AI CALENDAR or STORAGE	-	-	VARCHAR(40)	Yes		FS-08/13/18
+	operation_type	Requested operation	-	-	VARCHAR(60)	Yes		FS-08/13/18
+	idempotency_key	Stable retry key	-	-	VARCHAR(255)	Yes		FS-08/13/18
+	correlation_id	Cross-system correlation	-	-	VARCHAR(255)	Yes		FS-08/13/18
+	provider_reference	Confirmed external ID	-	-	VARCHAR(255)	No		FS-08/13/18
+	status	PENDING ACCEPTED FAILED RETRYING RECONCILED	-	-	VARCHAR(30)	Yes		FS-08/13/18
+	safe_error	Redacted failure detail	-	-	JSONB	No		FS-08/13/18
+	requested_by_membership_id	Named retry operator	-	FK -> memberships.id	UUID	No		FS-08/13/18
+	updated_at	Last status change	-	-	TIMESTAMPTZ	Yes		FS-08/13/18
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-08/13/18
 
-18	job_applications				
-	Column	Purpose	PK	FK	Data Type
-	application_id	Application to a published opening	PK	-	UUID
-	applicant_id	Applicant	-	FK -> applicants.applicant_id	UUID
-	opening_id	Published opening	-	FK -> job_openings.opening_id	UUID
-	opening_version_id	Pinned published version	-	FK -> opening_versions.opening_version_id	UUID
-	current_stage_id	Current authorised stage	-	FK -> opening_stages.stage_id	UUID
-	status	SUBMITTED, IN_PROGRESS, ON_HOLD, WITHDRAWN, NOT_SELECTED, SELECTED_PENDING, OFFERED, or CLOSED	-	-	VARCHAR(30)
-	retest_eligible_at	Future eligibility date only after an approved exception	-	-	TIMESTAMPTZ
-	applied_at	Submission timestamp	-	-	TIMESTAMPTZ
+18	notification_outbox	Transactional task or mail intent linked to a business transition				M1 RELEASE	Unique idempotency_key; business transition and intent share transaction	FS-08/16/18
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	notification_id	Stable primary key	PK	-	UUID	Yes		FS-08/16/18
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-08/16/18
+	subject_type	Business object type	-	-	VARCHAR(40)	Yes		FS-08/16/18
+	subject_id	Source entity	-	-	UUID	Yes		FS-08/16/18
+	subject_version_id	Pinned content version	-	-	UUID	No		FS-08/16/18
+	decision_id	Authorising decision	-	FK -> workflow_decisions.decision_id	UUID	No		FS-08/16/18
+	channel	STEWARD_TASK MAIL or NOTICE	-	-	VARCHAR(30)	Yes		FS-08/16/18
+	recipient_reference	Permitted recipient	-	-	VARCHAR(255)	Yes		FS-08/16/18
+	sender_reference	Verified sender	-	-	VARCHAR(255)	No		FS-08/16/18
+	content_ref	Immutable approved content	-	-	VARCHAR(255)	Yes		FS-08/16/18
+	approved_by_membership_id	HR approval for applicant text	-	FK -> memberships.id	UUID	No		FS-08/16/18
+	idempotency_key	Unique outbound intent	-	-	VARCHAR(255)	Yes		FS-08/16/18
+	status	PENDING APPROVED QUEUED DELIVERED FAILED	-	-	VARCHAR(30)	Yes		FS-08/16/18
+	created_at	Intent instant	-	-	TIMESTAMPTZ	Yes		FS-08/16/18
 
-19	application_documents				
-	Column	Purpose	PK	FK	Data Type
-	document_id	Private application document	PK	-	UUID
-	application_id	Owning application	-	FK -> job_applications.application_id	UUID
-	document_type	RESUME, PORTFOLIO, CONSENT, OFFER, or configured document type	-	-	VARCHAR(40)
-	storage_key	Private object-storage reference	-	-	TEXT
-	content_hash	Integrity hash	-	-	VARCHAR(128)
-	retention_status	ACTIVE, HELD, or DELETED	-	-	VARCHAR(20)
+19	notification_delivery_attempts	Actual send attempts and provider receipts				M1 RELEASE	Unique (notification_id, attempt_number); queued != delivered	FS-16/18
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	delivery_attempt_id	Stable primary key	PK	-	UUID	Yes		FS-16/18
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-16/18
+	notification_id	Outbox intent	-	FK -> notification_outbox.notification_id	UUID	Yes		FS-16/18
+	attempt_number	Monotonic retry number	-	-	INTEGER	Yes		FS-16/18
+	provider_request_id	Provider message ID	-	-	VARCHAR(255)	No		FS-16/18
+	status	QUEUED ACCEPTED DELIVERED FAILED	-	-	VARCHAR(30)	Yes		FS-16/18
+	requested_at	Dispatch instant	-	-	TIMESTAMPTZ	Yes		FS-16/18
+	receipt_at	Actual provider event time	-	-	TIMESTAMPTZ	No		FS-16/18
+	receipt_ref	Evidence reference	-	-	VARCHAR(255)	No		FS-16/18
+	safe_error	Redacted failure	-	-	TEXT	No		FS-16/18
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-16/18
 
-20	application_duplicate_reviews				
-	Column	Purpose	PK	FK	Data Type
-	duplicate_review_id	Duplicate/link/merge/cancellation assessment	PK	-	UUID
-	application_id	Application under review	-	FK -> job_applications.application_id	UUID
-	related_application_id	Potential duplicate	-	FK -> job_applications.application_id	UUID
-	recommendation_id	Reviewer recommendation	-	FK -> workflow_recommendations.recommendation_id	UUID
-	decision_id	Approver merge or cancellation decision	-	FK -> workflow_decisions.decision_id	UUID
+20	assessment_packages	Reusable package family owned by Hiring Manager				M2 RELEASE	Approved version immutable; creator cannot approve	FS-04
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	package_id	Stable primary key	PK	-	UUID	Yes		FS-04
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-04
+	creator_membership_id	Package creator	-	FK -> memberships.id	UUID	Yes		FS-04
+	name	Library name	-	-	VARCHAR(200)	Yes		FS-04
+	current_proposed_version_id	Current draft/submission	-	-	UUID	No		FS-04
+	active_approved_version_id	Approved reusable version	-	-	UUID	No		FS-04
+	status	DRAFT IN_REVIEW APPROVED or ARCHIVED	-	-	VARCHAR(30)	Yes		FS-04
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-04
 
-21	application_resume_facts				
-	Column	Purpose	PK	FK	Data Type
-	fact_id	Extracted resume fact	PK	-	UUID
-	application_id	Application evidence source	-	FK -> job_applications.application_id	UUID
-	source_document_id	Resume or approved document	-	FK -> application_documents.document_id	UUID
-	fact_data	Extracted fact and source span	-	-	JSONB
-	validated_by_membership_id	Hiring Reviewer who validated the fact	-	FK -> member_access_projection.membership_id	UUID
+21	assessment_package_versions	Exact versioned assessment and fair-pack configuration				M2 RELEASE	Unique (package_id, version_number); stage weights total 100	FS-03/04
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	package_version_id	Stable primary key	PK	-	UUID	Yes		FS-03/04
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-03/04
+	package_id	Package family	-	FK -> assessment_packages.package_id	UUID	Yes		FS-03/04
+	version_number	Monotonic version	-	-	INTEGER	Yes		FS-03/04
+	policy_version_id	Owner guardrails	-	FK -> recruitment_policy_versions.policy_version_id	UUID	Yes		FS-03/04
+	role_skills	Role and competency context	-	-	JSONB	Yes		FS-03/04
+	fair_pack_rules	Blind and equivalent-path rules	-	-	JSONB	Yes		FS-03/04
+	candidate_instructions	Shown instructions	-	-	TEXT	Yes		FS-03/04
+	stage_weight_total	Validated 100 percent	-	-	NUMERIC(5,2)	Yes		FS-03/04
+	status	DRAFT SUBMITTED RETURNED APPROVED REJECTED	-	-	VARCHAR(30)	Yes		FS-03/04
+	content_hash	Snapshot digest	-	-	VARCHAR(64)	Yes		FS-03/04
+	submitted_at	Lock instant	-	-	TIMESTAMPTZ	No		FS-03/04
+	approved_at	Approval instant	-	-	TIMESTAMPTZ	No		FS-03/04
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-03/04
 
-22	stage_attempts				
-	Column	Purpose	PK	FK	Data Type
-	attempt_id	Permitted assessment or interview attempt	PK	-	UUID
-	application_id	Applicant application	-	FK -> job_applications.application_id	UUID
-	stage_id	Configured stage	-	FK -> opening_stages.stage_id	UUID
-	attempt_number	Sequential permitted attempt number	-	-	INTEGER
-	deadline_at	Submission deadline	-	-	TIMESTAMPTZ
-	readiness_status	PENDING, READY, or NOT_READY	-	-	VARCHAR(20)
-	consent_status	PENDING, GRANTED, REFUSED, or WITHDRAWN	-	-	VARCHAR(20)
-	status	INVITED, STARTED, SUBMITTED, LOCKED, EXPIRED, or CANCELLED	-	-	VARCHAR(20)
+22	package_stages	Ordered online or live stage in one immutable package version				M2 RELEASE	Unique (package_version_id, stage_order); no media response mode in release	FS-04/11/14
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	stage_id	Stable primary key	PK	-	UUID	Yes		FS-04/11/14
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-04/11/14
+	package_version_id	Owning version	-	FK -> assessment_package_versions.package_version_id	UUID	Yes		FS-04/11/14
+	stage_order	Sequence	-	-	INTEGER	Yes		FS-04/11/14
+	stage_type	ONLINE or LIVE_INTERVIEW	-	-	VARCHAR(30)	Yes		FS-04/11/14
+	name	Stage label	-	-	VARCHAR(200)	Yes		FS-04/11/14
+	weight	Share of package	-	-	NUMERIC(5,2)	Yes		FS-04/11/14
+	max_attempts	Owner-capped attempts	-	-	INTEGER	Yes		FS-04/11/14
+	duration_seconds	Stage duration	-	-	INTEGER	No		FS-04/11/14
+	readiness_rules	Required checks and consent	-	-	JSONB	Yes		FS-04/11/14
+	completion_rules	Required evidence	-	-	JSONB	Yes		FS-04/11/14
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-04/11/14
 
-23	assessment_invitations				
-	Column	Purpose	PK	FK	Data Type
-	invitation_id	Approved assessment invitation	PK	-	UUID
-	attempt_id	Enabled attempt	-	FK -> stage_attempts.attempt_id	UUID
-	decision_id	Approver stage decision enabling the invitation	-	FK -> workflow_decisions.decision_id	UUID
-	message_id	Approved communication record	-	FK -> notification_outbox.notification_id	UUID
-	status	PENDING, SENT, OPENED, EXPIRED, or FAILED	-	-	VARCHAR(20)
+23	package_sections	Named online section with timing and marks				M2 RELEASE	Unique (stage_id, section_order); valid positive limits	FS-04/11
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	section_id	Stable primary key	PK	-	UUID	Yes		FS-04/11
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-04/11
+	stage_id	Owning online stage	-	FK -> package_stages.stage_id	UUID	Yes		FS-04/11
+	section_order	Sequence	-	-	INTEGER	Yes		FS-04/11
+	name	Candidate-facing name	-	-	VARCHAR(200)	Yes		FS-04/11
+	marks	Configured marks	-	-	NUMERIC(8,2)	Yes		FS-04/11
+	duration_seconds	Section limit	-	-	INTEGER	No		FS-04/11
+	rubric	Scoring guidance	-	-	JSONB	Yes		FS-04/11
+	threshold	Strict area threshold	-	-	NUMERIC(8,2)	No		FS-04/11
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-04/11
 
-24	application_accommodations				
-	Column	Purpose	PK	FK	Data Type
-	accommodation_id	Restricted accommodation request	PK	-	UUID
-	application_id	Requesting application	-	FK -> job_applications.application_id	UUID
-	stage_id	Affected stage	-	FK -> opening_stages.stage_id	UUID
-	request_detail	Restricted request detail	-	-	TEXT
-	implementation_instruction	Minimum instruction disclosed to the interviewer	-	-	TEXT
-	recommendation_id	Reviewer assessment	-	FK -> workflow_recommendations.recommendation_id	UUID
-	decision_id	Approver decision	-	FK -> workflow_decisions.decision_id	UUID
+24	package_prompts	Version-pinned online MCQ/text/reading/work-sample prompt				M2 RELEASE	Unique (section_id, prompt_order); answer key omitted from guest projection	FS-04/11
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	prompt_id	Stable primary key	PK	-	UUID	Yes		FS-04/11
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-04/11
+	section_id	Owning section	-	FK -> package_sections.section_id	UUID	Yes		FS-04/11
+	prompt_order	Sequence	-	-	INTEGER	Yes		FS-04/11
+	response_type	MCQ TEXT READING or WORK_SAMPLE	-	-	VARCHAR(30)	Yes		FS-04/11
+	prompt_body	Candidate prompt	-	-	TEXT	Yes		FS-04/11
+	options	MCQ choice set	-	-	JSONB	No		FS-04/11
+	answer_key_ref	Restricted key	-	-	VARCHAR(255)	No		FS-04/11
+	competency	Assessed competency	-	-	VARCHAR(200)	Yes		FS-04/11
+	marks	Prompt marks	-	-	NUMERIC(8,2)	Yes		FS-04/11
+	rubric	Evaluation rubric	-	-	JSONB	Yes		FS-04/11
+	required	Submission requirement	-	-	BOOLEAN	Yes		FS-04/11
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-04/11
 
-25	assessment_grievances				
-	Column	Purpose	PK	FK	Data Type
-	grievance_id	Timely no-response or technical-interruption grievance	PK	-	UUID
-	application_id	Affected application	-	FK -> job_applications.application_id	UUID
-	attempt_id	Affected attempt	-	FK -> stage_attempts.attempt_id	UUID
-	grievance_type	NO_RESPONSE or TECHNICAL_INTERRUPTION	-	-	VARCHAR(40)
-	submitted_at	Applicant submission time	-	-	TIMESTAMPTZ
-	recommendation_id	Reviewer assessment for a discretionary exception	-	FK -> workflow_recommendations.recommendation_id	UUID
-	decision_id	Approver reattempt or retest decision	-	FK -> workflow_decisions.decision_id	UUID
+25	package_live_areas	Live interview weighted evaluation area				M2 RELEASE	Unique (stage_id, area_order); live-area weights total 100	FS-04/14
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	area_id	Stable primary key	PK	-	UUID	Yes		FS-04/14
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-04/14
+	stage_id	Owning live stage	-	FK -> package_stages.stage_id	UUID	Yes		FS-04/14
+	area_order	Sequence	-	-	INTEGER	Yes		FS-04/14
+	name	Evaluation area	-	-	VARCHAR(200)	Yes		FS-04/14
+	weight	Area share	-	-	NUMERIC(5,2)	Yes		FS-04/14
+	threshold	Strict-above threshold	-	-	NUMERIC(8,2)	Yes		FS-04/14
+	rubric	Human scoring rubric	-	-	JSONB	Yes		FS-04/14
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-04/14
 
-26	candidate_responses				
-	Column	Purpose	PK	FK	Data Type
-	response_id	Applicant response	PK	-	UUID
-	attempt_id	Owning stage attempt	-	FK -> stage_attempts.attempt_id	UUID
-	question_key	Pinned configuration question reference	-	-	VARCHAR(255)
-	response_data	Text, selected answer, or approved response metadata	-	-	JSONB
-	locked_at	Final response lock time	-	-	TIMESTAMPTZ
+26	job_listings	One Hiring Manager listing with stable identity and current approved snapshot				M2 RELEASE	One stable opening per listing; approved snapshot stays live during revision	FS-05/06
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	listing_id	Stable primary key	PK	-	UUID	Yes		FS-05/06
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-05/06
+	creator_membership_id	Hiring Manager creator	-	FK -> memberships.id	UUID	Yes		FS-05/06
+	current_version_id	Current proposal	-	-	UUID	No		FS-05/06
+	active_approved_version_id	Live approved version	-	-	UUID	No		FS-05/06
+	status	DRAFT IN_REVIEW APPROVED SUSPENDED CLOSED	-	-	VARCHAR(30)	Yes		FS-05/06
+	created_at	First draft instant	-	-	TIMESTAMPTZ	Yes		FS-05/06
 
-27	candidate_response_media				
-	Column	Purpose	PK	FK	Data Type
-	media_id	Approved audio response artefact	PK	-	UUID
-	response_id	Parent response	-	FK -> candidate_responses.response_id	UUID
-	storage_key	Private media storage reference	-	-	TEXT
-	transcript	Generated transcript where permitted	-	-	TEXT
-	recording_status	RECORDED, SUBMITTED, or DELETED	-	-	VARCHAR(20)
+27	job_listing_versions	Exact submitted/approved listing terms and budget				M2 RELEASE	Unique (listing_id, version_number); required fields and actor separation at submit	FS-05
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	listing_version_id	Stable primary key	PK	-	UUID	Yes		FS-05
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-05
+	listing_id	Listing family	-	FK -> job_listings.listing_id	UUID	Yes		FS-05
+	version_number	Monotonic revision	-	-	INTEGER	Yes		FS-05
+	package_version_id	Approved package	-	FK -> assessment_package_versions.package_version_id	UUID	Yes		FS-05
+	policy_version_id	Pinned Owner rules	-	FK -> recruitment_policy_versions.policy_version_id	UUID	Yes		FS-05
+	title	Role title	-	-	VARCHAR(255)	Yes		FS-05
+	department	Department	-	-	VARCHAR(255)	Yes		FS-05
+	position_count	Positive headcount	-	-	INTEGER	Yes		FS-05
+	location	Work location	-	-	VARCHAR(255)	Yes		FS-05
+	work_mode	Work mode	-	-	VARCHAR(40)	Yes		FS-05
+	employment_type	Employment type	-	-	VARCHAR(80)	Yes		FS-05
+	experience	Experience requirement	-	-	VARCHAR(160)	Yes		FS-05
+	priority	Business priority	-	-	VARCHAR(40)	Yes		FS-05
+	target_joining_date	Expected joining	-	-	DATE	Yes		FS-05
+	reporting_line_id	Steward person reference	-	-	VARCHAR(255)	Yes		FS-05
+	required_skills	Skills	-	-	JSONB	Yes		FS-05
+	role_description	Role content	-	-	TEXT	Yes		FS-05
+	business_justification	Reason for hire	-	-	TEXT	Yes		FS-05
+	eligibility_questions	Exactly two questions	-	-	JSONB	Yes		FS-05
+	docket_criteria	Approved shortlist criteria	-	-	JSONB	Yes		FS-05
+	reviewer_membership_id	Named Reviewer	-	FK -> memberships.id	UUID	Yes		FS-05
+	approver_membership_id	Named distinct Approver	-	FK -> memberships.id	UUID	Yes		FS-05
+	approved_budget_inr	Approved amount	-	-	NUMERIC(12,2)	Yes		FS-05
+	budget_visibility	SHOW_IN_LISTING or OFFER_ONLY	-	-	VARCHAR(30)	Yes		FS-05
+	optional_terms	Salary range education and permitted terms	-	-	JSONB	No		FS-05
+	status	DRAFT SUBMITTED RETURNED APPROVED REJECTED	-	-	VARCHAR(30)	Yes		FS-05
+	submitted_at	Snapshot lock	-	-	TIMESTAMPTZ	No		FS-05
+	content_hash	Immutable submitted digest	-	-	VARCHAR(64)	Yes		FS-05
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-05
 
-28	ai_advisories				
-	Column	Purpose	PK	FK	Data Type
-	advisory_id	Immutable advisory AI output	PK	-	UUID
-	application_id	Relevant application	-	FK -> job_applications.application_id	UUID
-	attempt_id	Relevant attempt when applicable	-	FK -> stage_attempts.attempt_id	UUID
-	advisory_type	RESUME_FACTS, RELEVANCE, EVIDENCE, SUMMARY, or DRAFT	-	-	VARCHAR(30)
-	result_data	Advisory output and evidence references	-	-	JSONB
-	steward_completion_id	Metered Steward AI gateway correlation	-	-	VARCHAR(255)
-	status	COMPLETED or FAILED	-	-	VARCHAR(20)
+28	job_openings	Stable automatically published opening from approved listing				M2 RELEASE	Unique listing_id; approval creates/updates once; target >= active reservations	FS-05/06/07/15
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	opening_id	Stable primary key	PK	-	UUID	Yes		FS-05/06/07/15
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-05/06/07/15
+	listing_id	Approved source listing	-	FK -> job_listings.listing_id	UUID	Yes		FS-05/06/07/15
+	approved_listing_version_id	Live approved terms	-	FK -> job_listing_versions.listing_version_id	UUID	Yes		FS-05/06/07/15
+	approved_package_version_id	Pinned approved package	-	FK -> assessment_package_versions.package_version_id	UUID	Yes		FS-05/06/07/15
+	policy_version_id	Pinned policy	-	FK -> recruitment_policy_versions.policy_version_id	UUID	Yes		FS-05/06/07/15
+	status	PUBLISHED SUSPENDED CLOSED	-	-	VARCHAR(30)	Yes		FS-05/06/07/15
+	advertised_at	First publication time	-	-	TIMESTAMPTZ	Yes		FS-05/06/07/15
+	application_opens_at	Window start	-	-	TIMESTAMPTZ	Yes		FS-05/06/07/15
+	application_closes_at	Window end	-	-	TIMESTAMPTZ	Yes		FS-05/06/07/15
+	target_headcount	Approved position count	-	-	INTEGER	Yes		FS-05/06/07/15
+	posting_version_number	Current HR edit version	-	-	INTEGER	Yes		FS-05/06/07/15
+	closed_at	Closure instant	-	-	TIMESTAMPTZ	No		FS-05/06/07/15
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-05/06/07/15
 
-29	integrity_flags				
-	Column	Purpose	PK	FK	Data Type
-	flag_id	Possible scripted-delivery or integrity flag	PK	-	UUID
-	attempt_id	Affected attempt	-	FK -> stage_attempts.attempt_id	UUID
-	advisory_id	Source advisory where applicable	-	FK -> ai_advisories.advisory_id	UUID
-	flag_data	Flag rationale and evidence reference	-	-	JSONB
-	recommendation_id	Reviewer assessment	-	FK -> workflow_recommendations.recommendation_id	UUID
-	decision_id	Approver permitted follow-up decision	-	FK -> workflow_decisions.decision_id	UUID
+29	opening_posting_versions	HR-edited candidate-safe posting only				M2 RELEASE	Unique (opening_id, version_number); cannot change approved terms	FS-05/07
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	posting_version_id	Stable primary key	PK	-	UUID	Yes		FS-05/07
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-05/07
+	opening_id	Stable opening	-	FK -> job_openings.opening_id	UUID	Yes		FS-05/07
+	version_number	Posting revision	-	-	INTEGER	Yes		FS-05/07
+	posting_title	Candidate-facing title	-	-	VARCHAR(255)	Yes		FS-05/07
+	posting_wording	Candidate-facing text	-	-	TEXT	Yes		FS-05/07
+	application_opens_at	Open date	-	-	TIMESTAMPTZ	Yes		FS-05/07
+	application_closes_at	Close date	-	-	TIMESTAMPTZ	Yes		FS-05/07
+	closing_behavior	Approved posting behavior	-	-	VARCHAR(40)	Yes		FS-05/07
+	edited_by_membership_id	HR editor	-	FK -> memberships.id	UUID	Yes		FS-05/07
+	edited_at	Save instant	-	-	TIMESTAMPTZ	Yes		FS-05/07
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-05/07
 
-30	workflow_recommendations				
-	Column	Purpose	PK	FK	Data Type
-	recommendation_id	Immutable Hiring Reviewer record	PK	-	UUID
-	subject_type	REQUISITION, OPENING, APPLICATION, OFFER, VERIFICATION, or ONBOARDING	-	-	VARCHAR(30)
-	subject_id	Reviewed business object	-	-	UUID
-	reviewed_by_membership_id	Hiring Reviewer	-	FK -> member_access_projection.membership_id	UUID
-	recommendation	RECOMMEND, RETURN, NOT_RECOMMEND, or configured outcome	-	-	VARCHAR(40)
-	rationale	Evidence-based reviewer rationale	-	-	TEXT
-	steward_task_id	Steward task or ask correlation	-	-	VARCHAR(255)
-	created_at	Immutable record time	-	-	TIMESTAMPTZ
+30	opening_lifecycle_requests	HR request through Reviewer/Approver and creating Manager execution				M2 RELEASE	One conflicting pending request per opening; fulfilled requires real fill evidence	FS-06
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	lifecycle_request_id	Stable primary key	PK	-	UUID	Yes		FS-06
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-06
+	opening_id	Affected opening	-	FK -> job_openings.opening_id	UUID	Yes		FS-06
+	action	SUSPEND REACTIVATE CLOSE	-	-	VARCHAR(30)	Yes		FS-06
+	closure_kind	FULFILLED or CANCELLED	-	-	VARCHAR(30)	No		FS-06
+	requested_by_membership_id	HR requester	-	FK -> memberships.id	UUID	Yes		FS-06
+	request_reason	Required rationale	-	-	TEXT	Yes		FS-06
+	recommendation_id	Reviewer recommendation	-	FK -> workflow_recommendations.recommendation_id	UUID	No		FS-06
+	decision_id	Approver outcome	-	FK -> workflow_decisions.decision_id	UUID	No		FS-06
+	executed_by_membership_id	Creating Manager	-	FK -> memberships.id	UUID	No		FS-06
+	executed_at	Effect time	-	-	TIMESTAMPTZ	No		FS-06
+	status	REQUESTED APPROVED REJECTED EXECUTED	-	-	VARCHAR(30)	Yes		FS-06
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-06
 
-31	workflow_decisions				
-	Column	Purpose	PK	FK	Data Type
-	decision_id	Immutable Hiring Approver or authorised system decision	PK	-	UUID
-	subject_type	Business object type	-	-	VARCHAR(30)
-	subject_id	Decision target	-	-	UUID
-	recommendation_id	Required reviewer record except configured automatic cancellation	-	FK -> workflow_recommendations.recommendation_id	UUID
-	decided_by_membership_id	Hiring Approver or authorised policy executor	-	FK -> member_access_projection.membership_id	UUID
-	decision	APPROVE, RETURN, REJECT, ADVANCE, HOLD, INVITE, SELECT, DECLINE, CANCEL, or EXCEPTION	-	-	VARCHAR(40)
-	reason	Required decision reason where policy requires	-	-	TEXT
-	steward_proposal_id	Steward proposal or ask correlation	-	-	VARCHAR(255)
-	decided_at	Decision time	-	-	TIMESTAMPTZ
+31	privacy_notice_versions	Legally approved exact notice displayed at intake				M3 RELEASE	No live intake from draft sample notice	FS-07
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	notice_version_id	Stable primary key	PK	-	UUID	Yes		FS-07
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-07
+	version_label	Approved notice version	-	-	VARCHAR(80)	Yes		FS-07
+	notice_text	Exact displayed text	-	-	TEXT	Yes		FS-07
+	content_hash	Notice digest	-	-	VARCHAR(64)	Yes		FS-07
+	approval_reference	Legal approval evidence	-	-	VARCHAR(255)	Yes		FS-07
+	approved_at	Approval instant	-	-	TIMESTAMPTZ	Yes		FS-07
+	active	Eligible for new intake	-	-	BOOLEAN	Yes		FS-07
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-07
 
-32	application_stage_transitions				
-	Column	Purpose	PK	FK	Data Type
-	transition_id	Immutable application state transition	PK	-	UUID
-	application_id	Application whose state changed	-	FK -> job_applications.application_id	UUID
-	from_status	Previous state	-	-	VARCHAR(30)
-	to_status	New state	-	-	VARCHAR(30)
-	decision_id	Authorising decision when required	-	FK -> workflow_decisions.decision_id	UUID
-	policy_version_id	Policy authorising a rule-based transition	-	FK -> recruitment_policy_versions.policy_version_id	UUID
-	actor_membership_id	Human actor; null only for authorised system policy	-	FK -> member_access_projection.membership_id	UUID
-	reason_code	Mandatory for automatic cancellation and exception paths	-	-	VARCHAR(80)
-	occurred_at	Transition time	-	-	TIMESTAMPTZ
+32	applicants	Applicant profile distinct from applications and employee identity				M3 RELEASE	Possible matches do not merge application history	FS-07
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	applicant_id	Stable primary key	PK	-	UUID	Yes		FS-07
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-07
+	display_name	Submitted name	-	-	VARCHAR(255)	Yes		FS-07
+	normalized_email	Identity-match contact	-	-	VARCHAR(320)	Yes		FS-07
+	steward_guest_identity_id	Confirmed guest identity	-	-	VARCHAR(255)	No		FS-07
+	created_at	First profile instant	-	-	TIMESTAMPTZ	Yes		FS-07
 
-33	hiring_manager_comments				
-	Column	Purpose	PK	FK	Data Type
-	comment_id	Separate non-decision Hiring Manager comment	PK	-	UUID
-	application_id	Applicant under discussion	-	FK -> job_applications.application_id	UUID
-	stage_id	Released stage context	-	FK -> opening_stages.stage_id	UUID
-	author_membership_id	Assigned Hiring Manager	-	FK -> member_access_projection.membership_id	UUID
-	comment	Observation only	-	-	TEXT
-	created_at	Comment time	-	-	TIMESTAMPTZ
+33	applicant_guest_access	Guest invitation/session reference with explicit application scope				M3 RELEASE	Unique active application assignment; guest is not staff	FS-01/07/08
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	guest_access_id	Stable primary key	PK	-	UUID	Yes		FS-01/07/08
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-01/07/08
+	applicant_id	Profile	-	FK -> applicants.applicant_id	UUID	Yes		FS-01/07/08
+	application_id	Only authorised application	-	FK -> job_applications.application_id	UUID	Yes		FS-01/07/08
+	steward_guest_reference	Confirmed invitation identity	-	-	VARCHAR(255)	No		FS-01/07/08
+	status	PENDING ACTIVE REVOKED EXPIRED	-	-	VARCHAR(30)	Yes		FS-01/07/08
+	expires_at	Access expiry	-	-	TIMESTAMPTZ	No		FS-01/07/08
+	revoked_at	Revocation instant	-	-	TIMESTAMPTZ	No		FS-01/07/08
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-01/07/08
 
-34	live_interview_schedules				
-	Column	Purpose	PK	FK	Data Type
-	schedule_id	Approved live-interview schedule	PK	-	UUID
-	application_id	Interviewed application	-	FK -> job_applications.application_id	UUID
-	stage_id	Live-interview stage	-	FK -> opening_stages.stage_id	UUID
-	decision_id	Approver stage-eligibility decision	-	FK -> workflow_decisions.decision_id	UUID
-	scheduled_by_membership_id	Hiring Manager scheduler	-	FK -> member_access_projection.membership_id	UUID
-	start_at	Scheduled time	-	-	TIMESTAMPTZ
-	calendar_reference	Approved calendar integration reference	-	-	VARCHAR(255)
+34	job_applications	One opening-specific application with pinned source versions				M3 RELEASE	Unique same-opening identity rule; terminal cannot reopen	FS-07/10/15
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	application_id	Stable primary key	PK	-	UUID	Yes		FS-07/10/15
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-07/10/15
+	applicant_id	Applicant profile	-	FK -> applicants.applicant_id	UUID	Yes		FS-07/10/15
+	opening_id	Applied opening	-	FK -> job_openings.opening_id	UUID	Yes		FS-07/10/15
+	listing_version_id	Approved intake terms	-	FK -> job_listing_versions.listing_version_id	UUID	Yes		FS-07/10/15
+	package_version_id	Approved intake package	-	FK -> assessment_package_versions.package_version_id	UUID	Yes		FS-07/10/15
+	policy_version_id	Owner rules	-	FK -> recruitment_policy_versions.policy_version_id	UUID	Yes		FS-07/10/15
+	notice_version_id	Displayed privacy text	-	FK -> privacy_notice_versions.notice_version_id	UUID	Yes		FS-07/10/15
+	form_version	Intake form revision	-	-	VARCHAR(80)	Yes		FS-07/10/15
+	current_stage_id	Current configured stage	-	FK -> package_stages.stage_id	UUID	No		FS-07/10/15
+	status	Current application state	-	-	VARCHAR(40)	Yes		FS-07/10/15
+	version_number	Optimistic transition version	-	-	INTEGER	Yes		FS-07/10/15
+	linked_retest_application_id	Prior closed application	-	FK -> job_applications.application_id	UUID	No		FS-07/10/15
+	retest_eligible_at	Approved later eligibility	-	-	TIMESTAMPTZ	No		FS-07/10/15
+	applied_at	Submission instant	-	-	TIMESTAMPTZ	Yes		FS-07/10/15
+	closed_at	Terminal closure instant	-	-	TIMESTAMPTZ	No		FS-07/10/15
+	closure_reason	Terminal reason	-	-	VARCHAR(80)	No		FS-07/10/15
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-07/10/15
 
-35	stage_interviewer_assignments				
-	Column	Purpose	PK	FK	Data Type
-	assignment_id	Application and stage-scoped interviewer assignment	PK	-	UUID
-	application_id	Application	-	FK -> job_applications.application_id	UUID
-	stage_id	Assigned stage	-	FK -> opening_stages.stage_id	UUID
-	interviewer_membership_id	Assigned interviewer	-	FK -> member_access_projection.membership_id	UUID
-	nomination_id	Approved panel nomination	-	FK -> opening_panel_nominations.nomination_id	UUID
-	status	ACTIVE, SUBMITTED, EXPIRED, REPLACED, or REVOKED	-	-	VARCHAR(20)
-	expires_at	Assignment expiry	-	-	TIMESTAMPTZ
+35	application_intake_answers	Exact two eligibility answers from approved listing version				M3 RELEASE	Unique (application_id, question_number); exactly two on submit	FS-07/08
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	answer_id	Stable primary key	PK	-	UUID	Yes		FS-07/08
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-07/08
+	application_id	Owning application	-	FK -> job_applications.application_id	UUID	Yes		FS-07/08
+	question_number	First or second question	-	-	INTEGER	Yes		FS-07/08
+	question_text	Displayed approved wording	-	-	TEXT	Yes		FS-07/08
+	answer_text	Candidate answer	-	-	TEXT	Yes		FS-07/08
+	submitted_at	Locked submission instant	-	-	TIMESTAMPTZ	Yes		FS-07/08
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-07/08
 
-36	interviewer_evaluations				
-	Column	Purpose	PK	FK	Data Type
-	evaluation_id	Independent interviewer evaluation	PK	-	UUID
-	assignment_id	Scoped interviewer assignment	-	FK -> stage_interviewer_assignments.assignment_id	UUID
-	evaluation_data	Rubric scores and rationale	-	-	JSONB
-	status	DRAFT or SUBMITTED	-	-	VARCHAR(20)
-	submitted_at	Evaluation lock time	-	-	TIMESTAMPTZ
+36	privacy_acknowledgements	Affirmative act for exact approved intake notice				M3 RELEASE	One current submission acknowledgement; never backfill fictitious consent	FS-07
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	acknowledgement_id	Stable primary key	PK	-	UUID	Yes		FS-07
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-07
+	application_id	Owning application	-	FK -> job_applications.application_id	UUID	Yes		FS-07
+	notice_version_id	Displayed version	-	FK -> privacy_notice_versions.notice_version_id	UUID	Yes		FS-07
+	exact_notice_text	Exact display	-	-	TEXT	Yes		FS-07
+	acknowledged_at	Affirmative time	-	-	TIMESTAMPTZ	Yes		FS-07
+	applicant_guest_access_id	Guest actor	-	FK -> applicant_guest_access.guest_access_id	UUID	No		FS-07
+	act_reference	Submission correlation	-	-	VARCHAR(255)	Yes		FS-07
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-07
 
-37	selection_reservations				
-	Column	Purpose	PK	FK	Data Type
-	selection_id	Final selected-candidate and capacity reservation	PK	-	UUID
-	application_id	Selected application	-	FK -> job_applications.application_id	UUID
-	decision_id	Final selection decision	-	FK -> workflow_decisions.decision_id	UUID
-	opening_id	Opening whose capacity is reserved	-	FK -> job_openings.opening_id	UUID
-	status	RESERVED, RELEASED, or CONSUMED	-	-	VARCHAR(20)
-	reserved_at	Reservation time	-	-	TIMESTAMPTZ
-	released_at	Release time	-	-	TIMESTAMPTZ
+37	application_documents	Restricted résumé work-sample or approved evidence reference				M3 RELEASE	Private storage; no public URL or raw file in report	FS-07/08/14/17
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	document_id	Stable primary key	PK	-	UUID	Yes		FS-07/08/14/17
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-07/08/14/17
+	application_id	Owning application	-	FK -> job_applications.application_id	UUID	Yes		FS-07/08/14/17
+	document_type	RESUME WORK_SAMPLE or INTERVIEW_EVIDENCE	-	-	VARCHAR(40)	Yes		FS-07/08/14/17
+	storage_key	Private object key	-	-	TEXT	Yes		FS-07/08/14/17
+	content_hash	Integrity digest	-	-	VARCHAR(64)	Yes		FS-07/08/14/17
+	media_type	Validated media type	-	-	VARCHAR(120)	Yes		FS-07/08/14/17
+	source_version	Document revision	-	-	VARCHAR(80)	Yes		FS-07/08/14/17
+	access_class	Restricted readers	-	-	VARCHAR(40)	Yes		FS-07/08/14/17
+	retention_class	Retention rule	-	-	VARCHAR(40)	Yes		FS-07/08/14/17
+	uploaded_at	Confirmed upload	-	-	TIMESTAMPTZ	Yes		FS-07/08/14/17
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-07/08/14/17
 
-38	offer_records				
-	Column	Purpose	PK	FK	Data Type
-	offer_id	Candidate-specific offer lifecycle	PK	-	UUID
-	selection_id	Selected candidate	-	FK -> selection_reservations.selection_id	UUID
-	pre_offer_decision_id	Mandatory budget and senior-role gate	-	FK -> workflow_decisions.decision_id	UUID
-	status	DRAFT, IN_REVIEW, APPROVED, SENT, ACCEPTED, DECLINED, WITHDRAWN, CANCELLED, or EXPIRED	-	-	VARCHAR(20)
-	expires_at	Candidate response deadline	-	-	TIMESTAMPTZ
+38	application_duplicate_reviews	Possible cross-opening profile link decision by HR				M3 RELEASE	Distinct applications persist; no destructive merge	FS-07
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	duplicate_review_id	Stable primary key	PK	-	UUID	Yes		FS-07
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-07
+	application_id	First application	-	FK -> job_applications.application_id	UUID	Yes		FS-07
+	related_application_id	Compared application	-	FK -> job_applications.application_id	UUID	Yes		FS-07
+	match_evidence	Possible-match signal	-	-	JSONB	Yes		FS-07
+	reviewed_by_membership_id	HR reviewer	-	FK -> memberships.id	UUID	No		FS-07
+	outcome	PENDING LINK_PROFILE KEEP_SEPARATE	-	-	VARCHAR(30)	Yes		FS-07
+	reason	Required decision reason	-	-	TEXT	No		FS-07
+	decided_at	Decision instant	-	-	TIMESTAMPTZ	No		FS-07
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-07
 
-39	offer_versions				
-	Column	Purpose	PK	FK	Data Type
-	offer_version_id	Versioned offer content	PK	-	UUID
-	offer_id	Parent offer	-	FK -> offer_records.offer_id	UUID
-	version_number	Offer content version	-	-	INTEGER
-	offer_data	Role, compensation, terms, joining date, and template version	-	-	JSONB
-	recommendation_id	Reviewer recommendation	-	FK -> workflow_recommendations.recommendation_id	UUID
-	decision_id	Approver content decision	-	FK -> workflow_decisions.decision_id	UUID
-	sealed_document_id	Approved final offer document	-	FK -> application_documents.document_id	UUID
+39	docket_extraction_runs	Docket request/result bound to source document and criteria				M3 RELEASE	Reject mismatched application/document/Pente callback	FS-08
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	extraction_run_id	Stable primary key	PK	-	UUID	Yes		FS-08
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-08
+	application_id	Exact application	-	FK -> job_applications.application_id	UUID	Yes		FS-08
+	document_id	Exact source document	-	FK -> application_documents.document_id	UUID	Yes		FS-08
+	listing_version_id	Approved criteria	-	FK -> job_listing_versions.listing_version_id	UUID	Yes		FS-08
+	operation_id	Provider request	-	FK -> integration_operations.operation_id	UUID	Yes		FS-08
+	provider_version	Extraction version	-	-	VARCHAR(100)	No		FS-08
+	status	PENDING SUCCEEDED FAILED NEEDS_REVIEW	-	-	VARCHAR(30)	Yes		FS-08
+	requested_at	Request instant	-	-	TIMESTAMPTZ	Yes		FS-08
+	completed_at	Result instant	-	-	TIMESTAMPTZ	No		FS-08
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-08
 
-40	offer_responses				
-	Column	Purpose	PK	FK	Data Type
-	offer_response_id	Candidate-recorded offer outcome	PK	-	UUID
-	offer_id	Offer acted on	-	FK -> offer_records.offer_id	UUID
-	response	ACCEPTED, DECLINED, or WITHDRAWN	-	-	VARCHAR(20)
-	responded_at	Outcome time	-	-	TIMESTAMPTZ
-	company_withdrawal_decision_id	Approver decision for company withdrawal only	-	FK -> workflow_decisions.decision_id	UUID
+40	docket_facts	Role-relevant extracted fact and human correction lineage				M3 RELEASE	Uncertain facts cannot silently decide qualification	FS-08
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	fact_id	Stable primary key	PK	-	UUID	Yes		FS-08
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-08
+	extraction_run_id	Source run	-	FK -> docket_extraction_runs.extraction_run_id	UUID	Yes		FS-08
+	fact_key	Field identifier	-	-	VARCHAR(100)	Yes		FS-08
+	fact_value	Extracted value	-	-	JSONB	Yes		FS-08
+	source_ref	Document span or page	-	-	VARCHAR(255)	Yes		FS-08
+	confidence	Provider confidence	-	-	NUMERIC(5,4)	No		FS-08
+	verification_status	UNVERIFIED VERIFIED CORRECTED	-	-	VARCHAR(30)	Yes		FS-08
+	verified_by_membership_id	Human verifier	-	FK -> memberships.id	UUID	No		FS-08
+	corrected_from_fact_id	Previous fact	-	-	UUID	No		FS-08
+	verified_at	Verification instant	-	-	TIMESTAMPTZ	No		FS-08
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-08
 
-41	background_verification_cases				
-	Column	Purpose	PK	FK	Data Type
-	verification_case_id	Post-acceptance verification case	PK	-	UUID
-	offer_id	Accepted offer	-	FK -> offer_records.offer_id	UUID
-	consent_document_id	Permitted post-acceptance consent	-	FK -> application_documents.document_id	UUID
-	provider	Configured provider, including SpringVerify when confirmed	-	-	VARCHAR(80)
-	provider_case_id	Provider correlation identifier	-	-	VARCHAR(255)
-	status	PENDING_CONSENT, REQUESTED, RECEIVED, REVIEWED, or CLOSED	-	-	VARCHAR(30)
+41	ai_advisories	Version- and evidence-bound advisory output only				M3 RELEASE	Never mutates application status; invalid references remain pending	FS-08/13
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	advisory_id	Stable primary key	PK	-	UUID	Yes		FS-08/13
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-08/13
+	application_id	Exact application	-	FK -> job_applications.application_id	UUID	Yes		FS-08/13
+	attempt_id	Exact assessment attempt	-	FK -> stage_attempts.attempt_id	UUID	No		FS-08/13
+	input_ref	Immutable evidence packet	-	-	VARCHAR(255)	Yes		FS-08/13
+	package_version_id	Rubric version	-	FK -> assessment_package_versions.package_version_id	UUID	Yes		FS-08/13
+	operation_id	Metered call	-	FK -> integration_operations.operation_id	UUID	Yes		FS-08/13
+	model_ref	Provider/model version	-	-	VARCHAR(160)	No		FS-08/13
+	advisory_type	RELEVANCE or AREA_EVALUATION	-	-	VARCHAR(40)	Yes		FS-08/13
+	result_data	Per-area scores rationale confidence references	-	-	JSONB	No		FS-08/13
+	status	PENDING VALID FAILED INVALID	-	-	VARCHAR(30)	Yes		FS-08/13
+	received_at	Result instant	-	-	TIMESTAMPTZ	No		FS-08/13
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-08/13
 
-42	background_verification_results				
-	Column	Purpose	PK	FK	Data Type
-	verification_result_id	Restricted provider result	PK	-	UUID
-	verification_case_id	Parent verification case	-	FK -> background_verification_cases.verification_case_id	UUID
-	result_data	Minimum permitted result data	-	-	JSONB
-	recommendation_id	Reviewer recommendation	-	FK -> workflow_recommendations.recommendation_id	UUID
-	decision_id	Approver permitted action or exception	-	FK -> workflow_decisions.decision_id	UUID
-	received_at	Result receipt time	-	-	TIMESTAMPTZ
+42	assessment_invitations	HR-created stage invitation after approved progression				M4 RELEASE	No invite before human progression; delivery tracked separately	FS-08/09
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	invitation_id	Stable primary key	PK	-	UUID	Yes		FS-08/09
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-08/09
+	application_id	Invited application	-	FK -> job_applications.application_id	UUID	Yes		FS-08/09
+	stage_id	Approved stage	-	FK -> package_stages.stage_id	UUID	Yes		FS-08/09
+	package_version_id	Pinned package	-	FK -> assessment_package_versions.package_version_id	UUID	Yes		FS-08/09
+	guest_access_id	Assigned guest	-	FK -> applicant_guest_access.guest_access_id	UUID	Yes		FS-08/09
+	decision_id	Progression authority	-	FK -> workflow_decisions.decision_id	UUID	Yes		FS-08/09
+	start_at	Allowed start	-	-	TIMESTAMPTZ	Yes		FS-08/09
+	deadline_at	Assessment cutoff	-	-	TIMESTAMPTZ	Yes		FS-08/09
+	duration_seconds	Permitted duration	-	-	INTEGER	Yes		FS-08/09
+	instructions_ref	Candidate instructions	-	-	VARCHAR(255)	Yes		FS-08/09
+	notification_id	Actual send intent	-	FK -> notification_outbox.notification_id	UUID	No		FS-08/09
+	status	PREPARED QUEUED DELIVERED FAILED	-	-	VARCHAR(30)	Yes		FS-08/09
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-08/09
 
-43	onboarding_cases				
-	Column	Purpose	PK	FK	Data Type
-	onboarding_id	One recruitment-side onboarding case	PK	-	UUID
-	selection_id	Selected candidate	-	FK -> selection_reservations.selection_id	UUID
-	verification_case_id	Verification gate when required	-	FK -> background_verification_cases.verification_case_id	UUID
-	external_reference	Accepted onboarding-module or manual handoff reference	-	-	VARCHAR(255)
-	status	PENDING, ACTIVE, COMPLETED, FAILED, or CANCELLED	-	-	VARCHAR(20)
-	created_at	Case creation time	-	-	TIMESTAMPTZ
+43	assessment_clocks	Authoritative assessment/grievance window and cancellation history				M4 RELEASE	Unique (application_id, stage_id, clock_type, generation); old generation never fires	FS-06/10/11
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	clock_id	Stable primary key	PK	-	UUID	Yes		FS-06/10/11
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-06/10/11
+	application_id	Exact application	-	FK -> job_applications.application_id	UUID	Yes		FS-06/10/11
+	stage_id	Stage	-	FK -> package_stages.stage_id	UUID	Yes		FS-06/10/11
+	attempt_id	Affected attempt	-	FK -> stage_attempts.attempt_id	UUID	No		FS-06/10/11
+	policy_version_id	Rule version	-	FK -> recruitment_policy_versions.policy_version_id	UUID	Yes		FS-06/10/11
+	clock_type	ASSESSMENT GRIEVANCE or SECTION	-	-	VARCHAR(30)	Yes		FS-06/10/11
+	generation	Fresh reactivation generation	-	-	INTEGER	Yes		FS-06/10/11
+	starts_at	Start instant	-	-	TIMESTAMPTZ	Yes		FS-06/10/11
+	deadline_at	Cutoff instant	-	-	TIMESTAMPTZ	Yes		FS-06/10/11
+	status	ACTIVE CANCELLED EXPIRED	-	-	VARCHAR(30)	Yes		FS-06/10/11
+	cancelled_at	Cancellation instant	-	-	TIMESTAMPTZ	No		FS-06/10/11
+	cancellation_reason	Preserved cause	-	-	TEXT	No		FS-06/10/11
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-06/10/11
 
-44	onboarding_tasks				
-	Column	Purpose	PK	FK	Data Type
-	onboarding_task_id	Linked onboarding work item	PK	-	UUID
-	onboarding_id	Parent onboarding case	-	FK -> onboarding_cases.onboarding_id	UUID
-	owner_membership_id	Assigned HR, IT, or business owner	-	FK -> member_access_projection.membership_id	UUID
-	steward_task_id	Steward task or proposal-plan reference	-	-	VARCHAR(255)
-	status	PENDING, IN_PROGRESS, COMPLETED, or EXCEPTION	-	-	VARCHAR(20)
-	exception_decision_id	Approver or authorised onboarding-owner exception	-	FK -> workflow_decisions.decision_id	UUID
+44	stage_attempts	One candidate attempt with pinned version and valid/superseded history				M4 RELEASE	Unique (application_id, stage_id, attempt_number); one current valid attempt	FS-09/11/12
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	attempt_id	Stable primary key	PK	-	UUID	Yes		FS-09/11/12
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-09/11/12
+	application_id	Owning application	-	FK -> job_applications.application_id	UUID	Yes		FS-09/11/12
+	stage_id	Configured stage	-	FK -> package_stages.stage_id	UUID	Yes		FS-09/11/12
+	package_version_id	Version used at start	-	FK -> assessment_package_versions.package_version_id	UUID	Yes		FS-09/11/12
+	attempt_number	Sequence	-	-	INTEGER	Yes		FS-09/11/12
+	status	NOT_STARTED IN_PROGRESS HELD SUBMITTED SUPERSEDED	-	-	VARCHAR(40)	Yes		FS-09/11/12
+	valid_for_progression	Current valid marker	-	-	BOOLEAN	Yes		FS-09/11/12
+	started_at	Actual start	-	-	TIMESTAMPTZ	No		FS-09/11/12
+	ended_at	Final instant	-	-	TIMESTAMPTZ	No		FS-09/11/12
+	superseded_by_attempt_id	Replacement lineage	-	-	UUID	No		FS-09/11/12
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-09/11/12
 
-45	account_activation_requests				
-	Column	Purpose	PK	FK	Data Type
-	activation_request_id	Secure work-account activation request	PK	-	UUID
-	onboarding_id	Parent onboarding case	-	FK -> onboarding_cases.onboarding_id	UUID
-	organisation_admin_membership_id	Organisation Admin identity owner	-	FK -> member_access_projection.membership_id	UUID
-	it_owner_membership_id	IT provisioning owner	-	FK -> member_access_projection.membership_id	UUID
-	status	REQUESTED, PROVISIONED, ACTIVATED, FAILED, or CANCELLED	-	-	VARCHAR(20)
-	activation_reference	External activation reference; never a password	-	-	VARCHAR(255)
+45	attempt_readiness_events	Per-stage connection/device readiness and informed consent				M4 RELEASE	All required events before start; no recording implied	FS-09/14
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	readiness_id	Stable primary key	PK	-	UUID	Yes		FS-09/14
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-09/14
+	application_id	Candidate	-	FK -> job_applications.application_id	UUID	Yes		FS-09/14
+	stage_id	Stage	-	FK -> package_stages.stage_id	UUID	Yes		FS-09/14
+	attempt_id	Attempt when allocated	-	FK -> stage_attempts.attempt_id	UUID	No		FS-09/14
+	policy_version_id	Rules displayed	-	FK -> recruitment_policy_versions.policy_version_id	UUID	Yes		FS-09/14
+	check_type	CONNECTION CAMERA MICROPHONE CONSENT	-	-	VARCHAR(40)	Yes		FS-09/14
+	result	PASS FAIL AFFIRMATIVE	-	-	VARCHAR(30)	Yes		FS-09/14
+	instructions_hash	Exact version shown	-	-	VARCHAR(64)	Yes		FS-09/14
+	recorded_at	Event instant	-	-	TIMESTAMPTZ	Yes		FS-09/14
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-09/14
 
-46	employment_profiles				
-	Column	Purpose	PK	FK	Data Type
-	employment_profile_id	Limited employee record after completed onboarding	PK	-	UUID
-	onboarding_id	Completed onboarding source	-	FK -> onboarding_cases.onboarding_id	UUID
-	staff_id	Employee directory reference where available	-	FK -> staff_directory_projection.staff_id	UUID
-	profile_data	Approved employment fields only	-	-	JSONB
-	created_by_membership_id	HR creator	-	FK -> member_access_projection.membership_id	UUID
-	created_at	Profile creation time	-	-	TIMESTAMPTZ
+46	application_accommodations	Confidential equivalent-path request and controlled remedy				M4 RELEASE	Pending request blocks no-response; reason hidden from interviewer	FS-09
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	accommodation_id	Stable primary key	PK	-	UUID	Yes		FS-09
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-09
+	application_id	Applicant	-	FK -> job_applications.application_id	UUID	Yes		FS-09
+	stage_id	Affected stage	-	FK -> package_stages.stage_id	UUID	Yes		FS-09
+	attempt_id	Affected attempt	-	FK -> stage_attempts.attempt_id	UUID	No		FS-09
+	request_detail	HR-restricted explanation	-	-	TEXT	Yes		FS-09
+	requested_at	Request instant	-	-	TIMESTAMPTZ	Yes		FS-09
+	status	PENDING APPROVED DENIED	-	-	VARCHAR(30)	Yes		FS-09
+	hold_started_at	Clock hold	-	-	TIMESTAMPTZ	No		FS-09
+	operational_instruction	Minimal interviewer instruction	-	-	TEXT	No		FS-09
+	recommendation_id	Reviewer record	-	FK -> workflow_recommendations.recommendation_id	UUID	No		FS-09
+	decision_id	Approver record	-	FK -> workflow_decisions.decision_id	UUID	No		FS-09
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-09
 
-47	employment_profile_history				
-	Column	Purpose	PK	FK	Data Type
-	history_id	Approved employment-field change	PK	-	UUID
-	employment_profile_id	Profile changed	-	FK -> employment_profiles.employment_profile_id	UUID
-	changed_by_membership_id	HR editor	-	FK -> member_access_projection.membership_id	UUID
-	change_data	Provenance-preserving field change	-	-	JSONB
-	changed_at	Change time	-	-	TIMESTAMPTZ
+47	assessment_grievances	In-product form for missed attempt within fixed 24-hour window				M4 RELEASE	Timely form blocks cancellation; original application always closes	FS-10
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	grievance_id	Stable primary key	PK	-	UUID	Yes		FS-10
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-10
+	application_id	Original application	-	FK -> job_applications.application_id	UUID	Yes		FS-10
+	invitation_id	Missed invitation	-	FK -> assessment_invitations.invitation_id	UUID	Yes		FS-10
+	assessment_deadline_at	First cutoff	-	-	TIMESTAMPTZ	Yes		FS-10
+	grievance_deadline_at	Exactly 24 hours later	-	-	TIMESTAMPTZ	Yes		FS-10
+	explanation	Candidate reason	-	-	TEXT	Yes		FS-10
+	submitted_at	Receipt instant	-	-	TIMESTAMPTZ	Yes		FS-10
+	status	UNDER_REVIEW RETEST_ELIGIBLE DENIED	-	-	VARCHAR(30)	Yes		FS-10
+	recommendation_id	Reviewer record	-	FK -> workflow_recommendations.recommendation_id	UUID	No		FS-10
+	decision_id	Approver record	-	FK -> workflow_decisions.decision_id	UUID	No		FS-10
+	retest_eligible_at	Six-calendar-month decision result	-	-	TIMESTAMPTZ	No		FS-10
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-10
 
-48	employment_document_references				
-	Column	Purpose	PK	FK	Data Type
-	employment_document_id	Verified employment-document link	PK	-	UUID
-	employment_profile_id	Employee profile	-	FK -> employment_profiles.employment_profile_id	UUID
-	document_id	Private document record	-	FK -> application_documents.document_id	UUID
-	linked_by_membership_id	Authorised records staff member	-	FK -> member_access_projection.membership_id	UUID
-	retention_policy_id	Applicable retention policy	-	FK -> retention_policies.retention_policy_id	UUID
+48	candidate_response_sections	Locked section packet for one valid attempt				M4 RELEASE	Unique (attempt_id, section_id); no edits after lock	FS-11
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	section_packet_id	Stable primary key	PK	-	UUID	Yes		FS-11
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-11
+	attempt_id	Attempt	-	FK -> stage_attempts.attempt_id	UUID	Yes		FS-11
+	section_id	Exact section	-	FK -> package_sections.section_id	UUID	Yes		FS-11
+	packet_hash	Submitted content digest	-	-	VARCHAR(64)	Yes		FS-11
+	locked_at	Immutable section lock	-	-	TIMESTAMPTZ	Yes		FS-11
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-11
 
-49	opening_capacity_ledger				
-	Column	Purpose	PK	FK	Data Type
-	capacity_entry_id	Transactional capacity movement	PK	-	UUID
-	opening_id	Opening capacity affected	-	FK -> job_openings.opening_id	UUID
-	selection_id	Reservation source where applicable	-	FK -> selection_reservations.selection_id	UUID
-	movement	RESERVE, RELEASE, or FILL	-	-	VARCHAR(20)
-	quantity	Capacity movement quantity	-	-	INTEGER
-	occurred_at	Locked movement time	-	-	TIMESTAMPTZ
+49	candidate_responses	Answer to one version-pinned required prompt				M4 RELEASE	Unique (section_packet_id, prompt_id); one supported response mode	FS-11
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	response_id	Stable primary key	PK	-	UUID	Yes		FS-11
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-11
+	section_packet_id	Locked section	-	FK -> candidate_response_sections.section_packet_id	UUID	Yes		FS-11
+	prompt_id	Exact prompt	-	FK -> package_prompts.prompt_id	UUID	Yes		FS-11
+	choice_id	Approved MCQ option	-	-	VARCHAR(100)	No		FS-11
+	response_text	Text reading or work-sample response	-	-	TEXT	No		FS-11
+	document_id	Work-sample reference	-	FK -> application_documents.document_id	UUID	No		FS-11
+	response_hash	Evidence digest	-	-	VARCHAR(64)	Yes		FS-11
+	submitted_at	Answer lock instant	-	-	TIMESTAMPTZ	Yes		FS-11
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-11
 
-50	position_fills				
-	Column	Purpose	PK	FK	Data Type
-	position_fill_id	Completed onboarding position fill	PK	-	UUID
-	onboarding_id	Completed onboarding case	-	FK -> onboarding_cases.onboarding_id	UUID
-	opening_id	Filled opening	-	FK -> job_openings.opening_id	UUID
-	capacity_entry_id	FILL ledger entry	-	FK -> opening_capacity_ledger.capacity_entry_id	UUID
-	created_at	System fill creation time	-	-	TIMESTAMPTZ
+50	assessment_final_packets	Immutable complete online submission and AI input				M4 RELEASE	Unique attempt_id; no automatic pass or rejection	FS-11/13
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	final_packet_id	Stable primary key	PK	-	UUID	Yes		FS-11/13
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-11/13
+	attempt_id	Exact attempt	-	FK -> stage_attempts.attempt_id	UUID	Yes		FS-11/13
+	package_version_id	Approved version	-	FK -> assessment_package_versions.package_version_id	UUID	Yes		FS-11/13
+	section_refs	All locked section IDs	-	-	JSONB	Yes		FS-11/13
+	content_hash	Complete packet digest	-	-	VARCHAR(64)	Yes		FS-11/13
+	submitted_at	Final lock instant	-	-	TIMESTAMPTZ	Yes		FS-11/13
+	evaluation_status	PENDING AVAILABLE FAILED	-	-	VARCHAR(30)	Yes		FS-11/13
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-11/13
 
-51	retention_policies				
-	Column	Purpose	PK	FK	Data Type
-	retention_policy_id	Owner-approved retention rule	PK	-	UUID
-	policy_version_id	Owning retention policy version	-	FK -> recruitment_policy_versions.policy_version_id	UUID
-	record_type	Record category covered	-	-	VARCHAR(60)
-	retention_days	Scheduled retention period	-	-	INTEGER
-	active	Whether the rule is active	-	-	BOOLEAN
+51	technical_interruptions	Applicant-reported affected attempt and human remedy				M4 RELEASE	Prior response evidence preserved; no silent timer extension	FS-12
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	interruption_id	Stable primary key	PK	-	UUID	Yes		FS-12
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-12
+	application_id	Applicant	-	FK -> job_applications.application_id	UUID	Yes		FS-12
+	attempt_id	Affected attempt	-	FK -> stage_attempts.attempt_id	UUID	Yes		FS-12
+	explanation	Candidate report	-	-	TEXT	Yes		FS-12
+	reported_at	Report instant	-	-	TIMESTAMPTZ	Yes		FS-12
+	status	HELD APPROVED DENIED	-	-	VARCHAR(30)	Yes		FS-12
+	recommendation_id	Reviewer record	-	FK -> workflow_recommendations.recommendation_id	UUID	No		FS-12
+	decision_id	Approver record	-	FK -> workflow_decisions.decision_id	UUID	No		FS-12
+	replacement_attempt_id	New authorised attempt	-	FK -> stage_attempts.attempt_id	UUID	No		FS-12
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-12
 
-52	legal_holds				
-	Column	Purpose	PK	FK	Data Type
-	legal_hold_id	Legal hold overriding deletion	PK	-	UUID
-	scope_type	WORKSPACE, APPLICATION, OFFER, VERIFICATION, or EMPLOYMENT_PROFILE	-	-	VARCHAR(40)
-	scope_id	Held object	-	-	UUID
-	reason	Hold rationale	-	-	TEXT
-	placed_by_membership_id	Authorised legal or compliance user	-	FK -> member_access_projection.membership_id	UUID
-	status	ACTIVE or RELEASED	-	-	VARCHAR(20)
+52	human_area_reviews	Approver's per-area human score, evidence and strict threshold				M4 RELEASE	Unique (attempt_id, area_type, area_id, approver_membership_id); typed area FK enforced by trigger; pass iff score > threshold	FS-13/15
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	area_review_id	Stable primary key	PK	-	UUID	Yes		FS-13/15
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-13/15
+	application_id	Candidate	-	FK -> job_applications.application_id	UUID	Yes		FS-13/15
+	attempt_id	Valid attempt	-	FK -> stage_attempts.attempt_id	UUID	Yes		FS-13/15
+	area_type	ONLINE_SECTION or LIVE_AREA	-	-	VARCHAR(20)	Yes		FS-13/15
+	area_id	Package section or live-area ID	-	-	UUID	Yes		FS-13/15
+	recommendation_id	Reviewer recommendation	-	FK -> workflow_recommendations.recommendation_id	UUID	Yes		FS-13/15
+	approver_membership_id	Distinct Approver	-	FK -> memberships.id	UUID	Yes		FS-13/15
+	score	Human score	-	-	NUMERIC(8,2)	Yes		FS-13/15
+	threshold	Pinned strict threshold	-	-	NUMERIC(8,2)	Yes		FS-13/15
+	rationale	Required reason	-	-	TEXT	Yes		FS-13/15
+	evidence_ref	Source reference	-	-	VARCHAR(255)	Yes		FS-13/15
+	reviewed_at	Review instant	-	-	TIMESTAMPTZ	Yes		FS-13/15
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-13/15
 
-53	retention_deletion_runs				
-	Column	Purpose	PK	FK	Data Type
-	deletion_run_id	Scheduled or authorised deletion execution	PK	-	UUID
-	retention_policy_id	Applied policy	-	FK -> retention_policies.retention_policy_id	UUID
-	scope_type	Deleted record category	-	-	VARCHAR(60)
-	scope_id	Deleted object	-	-	UUID
-	legal_hold_id	Blocking hold when deletion is deferred	-	FK -> legal_holds.legal_hold_id	UUID
-	steward_deletion_receipt_id	Steward deletion receipt correlation	-	-	VARCHAR(255)
-	status	DELETED, DEFERRED, or FAILED	-	-	VARCHAR(20)
+53	application_stage_transitions	Append-only application/stage outcome including system cancellation				M4 RELEASE	Only no-response cancellation is automated terminal action	FS-10/12/13
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	transition_id	Stable primary key	PK	-	UUID	Yes		FS-10/12/13
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-10/12/13
+	application_id	Exact application	-	FK -> job_applications.application_id	UUID	Yes		FS-10/12/13
+	stage_id	Affected stage	-	FK -> package_stages.stage_id	UUID	No		FS-10/12/13
+	attempt_id	Valid attempt	-	FK -> stage_attempts.attempt_id	UUID	No		FS-10/12/13
+	from_status	Prior state	-	-	VARCHAR(40)	Yes		FS-10/12/13
+	to_status	Committed state	-	-	VARCHAR(40)	Yes		FS-10/12/13
+	decision_id	Required human authority	-	FK -> workflow_decisions.decision_id	UUID	No		FS-10/12/13
+	policy_version_id	System no-response rule	-	FK -> recruitment_policy_versions.policy_version_id	UUID	No		FS-10/12/13
+	actor_membership_id	Human actor	-	FK -> memberships.id	UUID	No		FS-10/12/13
+	system_actor	Policy worker	-	-	VARCHAR(80)	No		FS-10/12/13
+	reason_code	Required reason	-	-	VARCHAR(100)	Yes		FS-10/12/13
+	evidence_refs	Decision inputs	-	-	JSONB	Yes		FS-10/12/13
+	occurred_at	Transition instant	-	-	TIMESTAMPTZ	Yes		FS-10/12/13
 
-54	notification_outbox				
-	Column	Purpose	PK	FK	Data Type
-	notification_id	Transactional applicant or staff notification	PK	-	UUID
-	subject_type	Business object type	-	-	VARCHAR(40)
-	subject_id	Object being communicated	-	-	UUID
-	decision_id	Authorising decision where required	-	FK -> workflow_decisions.decision_id	UUID
-	channel	APPROVED_APPLICANT_CHANNEL, STEWARD_MESSAGE, or STEWARD_NOTICE	-	-	VARCHAR(40)
-	recipient_reference	Applicant, guest, or staff delivery reference	-	-	VARCHAR(255)
-	status	PENDING, APPROVED, SENT, FAILED, or RETRYING	-	-	VARCHAR(20)
-	attempt_count	Retry count	-	-	INTEGER
-	steward_message_id	Delivery correlation	-	-	VARCHAR(255)
+54	hiring_manager_observations	Read-only released-evidence observation separate from decision				M4 RELEASE	Cannot alter score, recommendation, decision or status	FS-13
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	observation_id	Stable primary key	PK	-	UUID	Yes		FS-13
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-13
+	application_id	Candidate	-	FK -> job_applications.application_id	UUID	Yes		FS-13
+	stage_id	Related stage	-	FK -> package_stages.stage_id	UUID	No		FS-13
+	author_membership_id	Assigned Manager	-	FK -> memberships.id	UUID	Yes		FS-13
+	released_decision_id	Evidence release gate	-	FK -> workflow_decisions.decision_id	UUID	Yes		FS-13
+	comment	Separate observation	-	-	TEXT	Yes		FS-13
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-13
 
-55	integration_operations				
-	Column	Purpose	PK	FK	Data Type
-	operation_id	Authorised AI, calendar, provider, or module operation	PK	-	UUID
-	subject_type	Business object type	-	-	VARCHAR(40)
-	subject_id	Affected object	-	-	UUID
-	operation_type	AI, CALENDAR, VERIFICATION, ONBOARDING, or MESSAGE	-	-	VARCHAR(40)
-	idempotency_key	Safe retry key	-	-	VARCHAR(255)
-	provider_reference	Steward or provider correlation	-	-	VARCHAR(255)
-	status	PENDING, SUCCEEDED, FAILED, or RETRYING	-	-	VARCHAR(20)
-	failure_data	Safe error and recovery context	-	-	JSONB
+55	live_interview_plans	HR's candidate-specific panel and phone/email handoff				M5 RELEASE	No plan before Stage 1 human pass	FS-14
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	interview_plan_id	Stable primary key	PK	-	UUID	Yes		FS-14
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-14
+	application_id	Candidate	-	FK -> job_applications.application_id	UUID	Yes		FS-14
+	stage_id	Live stage	-	FK -> package_stages.stage_id	UUID	Yes		FS-14
+	stage1_decision_id	Human pass gate	-	FK -> workflow_decisions.decision_id	UUID	Yes		FS-14
+	coordinating_hr_membership_id	Named HR coordinator	-	FK -> memberships.id	UUID	Yes		FS-14
+	phone_confirmation_at	Senior member availability check	-	-	TIMESTAMPTZ	Yes		FS-14
+	phone_confirmation_ref	HR record	-	-	VARCHAR(255)	Yes		FS-14
+	permitted_email_ref	Detailed handoff reference	-	-	VARCHAR(255)	Yes		FS-14
+	status	COORDINATING READY CANCELLED	-	-	VARCHAR(30)	Yes		FS-14
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-14
 
-56	audit_events				
-	Column	Purpose	PK	FK	Data Type
-	audit_event_id	Append-only sensitive-action and access audit	PK	-	UUID
-	workspace_id	Fixed Pente scope	-	FK -> pente_workspace.workspace_id	UUID
-	actor_membership_id	Human actor; null only for trusted system action	-	FK -> member_access_projection.membership_id	UUID
-	authority_role	Authority used for the action	-	-	VARCHAR(40)
-	subject_type	Audited object type	-	-	VARCHAR(40)
-	subject_id	Audited object	-	-	UUID
-	action	Action or denial	-	-	VARCHAR(80)
-	reason	Required business reason where applicable	-	-	TEXT
-	correlation_id	Steward, provider, notification, or workflow correlation	-	-	VARCHAR(255)
-	occurred_at	Immutable event time	-	-	TIMESTAMPTZ
+56	live_interview_schedules	Versioned schedule and communication history for a live attempt				M5 RELEASE	Unique (attempt_id, schedule_version); cancellation preserves history	FS-14
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	schedule_id	Stable primary key	PK	-	UUID	Yes		FS-14
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-14
+	interview_plan_id	Candidate plan	-	FK -> live_interview_plans.interview_plan_id	UUID	Yes		FS-14
+	attempt_id	Live attempt	-	FK -> stage_attempts.attempt_id	UUID	Yes		FS-14
+	schedule_version	Reschedule sequence	-	-	INTEGER	Yes		FS-14
+	modality	REMOTE ONSITE HYBRID	-	-	VARCHAR(30)	Yes		FS-14
+	start_at	Authoritative meeting instant	-	-	TIMESTAMPTZ	Yes		FS-14
+	local_timezone	Display timezone	-	-	VARCHAR(80)	Yes		FS-14
+	location_or_link_ref	Private meeting reference	-	-	VARCHAR(255)	Yes		FS-14
+	scheduled_by_membership_id	HR actor	-	FK -> memberships.id	UUID	Yes		FS-14
+	status	SCHEDULED RESCHEDULED CANCELLED COMPLETED	-	-	VARCHAR(30)	Yes		FS-14
+	candidate_notification_id	Candidate message	-	FK -> notification_outbox.notification_id	UUID	No		FS-14
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-14
+
+57	stage_interviewer_assignments	Approved application/stage/attempt scoped interviewer access				M5 RELEASE	Unique (attempt_id, interviewer_membership_id); no opening-wide panel	FS-14
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	interviewer_assignment_id	Stable primary key	PK	-	UUID	Yes		FS-14
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-14
+	interview_plan_id	Candidate plan	-	FK -> live_interview_plans.interview_plan_id	UUID	Yes		FS-14
+	attempt_id	Exact attempt	-	FK -> stage_attempts.attempt_id	UUID	Yes		FS-14
+	interviewer_membership_id	Current member	-	FK -> memberships.id	UUID	Yes		FS-14
+	employee_id	Steward directory employee ID	-	-	VARCHAR(255)	Yes		FS-14
+	tagged_by_membership_id	HR actor	-	FK -> memberships.id	UUID	Yes		FS-14
+	status	INVITED ACTIVE REVOKED REPLACED	-	-	VARCHAR(30)	Yes		FS-14
+	effective_at	Access start	-	-	TIMESTAMPTZ	Yes		FS-14
+	expires_at	Access end	-	-	TIMESTAMPTZ	No		FS-14
+	replaced_by_assignment_id	Replacement lineage	-	-	UUID	No		FS-14
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-14
+
+58	interviewer_scorecards	One immutable independent interviewer submission				M5 RELEASE	Unique (interviewer_assignment_id, attempt_id); peers see completion only	FS-14/15
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	scorecard_id	Stable primary key	PK	-	UUID	Yes		FS-14/15
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-14/15
+	interviewer_assignment_id	Assigned evaluator	-	FK -> stage_interviewer_assignments.interviewer_assignment_id	UUID	Yes		FS-14/15
+	attempt_id	Exact attempt	-	FK -> stage_attempts.attempt_id	UUID	Yes		FS-14/15
+	package_version_id	Approved rubric	-	FK -> assessment_package_versions.package_version_id	UUID	Yes		FS-14/15
+	interviewer_employee_id	Directory identity	-	-	VARCHAR(255)	Yes		FS-14/15
+	status	DRAFT SUBMITTED	-	-	VARCHAR(30)	Yes		FS-14/15
+	submitted_at	Final lock	-	-	TIMESTAMPTZ	No		FS-14/15
+	content_hash	Submitted digest	-	-	VARCHAR(64)	No		FS-14/15
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-14/15
+
+59	interviewer_area_scores	Per-area weighted score and evidence rationale				M5 RELEASE	Unique (scorecard_id, area_id); every configured area required	FS-14/15
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	area_score_id	Stable primary key	PK	-	UUID	Yes		FS-14/15
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-14/15
+	scorecard_id	Independent card	-	FK -> interviewer_scorecards.scorecard_id	UUID	Yes		FS-14/15
+	area_id	Exact live area	-	FK -> package_live_areas.area_id	UUID	Yes		FS-14/15
+	score	Score 0 to 100	-	-	NUMERIC(8,2)	Yes		FS-14/15
+	evidence_rationale	Required evidence explanation	-	-	TEXT	Yes		FS-14/15
+	evidence_ref	Source reference	-	-	VARCHAR(255)	Yes		FS-14/15
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-14/15
+
+60	interview_identity_evidence	Restricted HR-recorded identity/attendance image or approved alternative				M5 RELEASE	Collection blocked until legal/access/retention and alternative approved	FS-14/17
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	identity_evidence_id	Stable primary key	PK	-	UUID	Yes		FS-14/17
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-14/17
+	interview_plan_id	Candidate plan	-	FK -> live_interview_plans.interview_plan_id	UUID	Yes		FS-14/17
+	attempt_id	Exact live attempt	-	FK -> stage_attempts.attempt_id	UUID	Yes		FS-14/17
+	evidence_type	THREE_PERSON_CAMERA AADHAAR_HOLD or APPROVED_ALTERNATIVE	-	-	VARCHAR(40)	Yes		FS-14/17
+	document_id	Stored verified object	-	FK -> application_documents.document_id	UUID	Yes		FS-14/17
+	recorded_by_membership_id	HR collector	-	FK -> memberships.id	UUID	Yes		FS-14/17
+	collection_rule_ref	Approved policy and legal basis	-	-	VARCHAR(255)	Yes		FS-14/17
+	status	PENDING VALID REJECTED	-	-	VARCHAR(30)	Yes		FS-14/17
+	validated_at	Evidence validation	-	-	TIMESTAMPTZ	No		FS-14/17
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-14/17
+
+61	offer_templates	Approved letter template version for HR release				M5 RELEASE	Unique (organization_id, template_name, version_number)	FS-16
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	template_version_id	Stable primary key	PK	-	UUID	Yes		FS-16
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-16
+	template_name	Approved template	-	-	VARCHAR(200)	Yes		FS-16
+	version_number	Version	-	-	INTEGER	Yes		FS-16
+	body_template	Template content	-	-	TEXT	Yes		FS-16
+	approval_reference	Template approval evidence	-	-	VARCHAR(255)	Yes		FS-16
+	active	Eligible version	-	-	BOOLEAN	Yes		FS-16
+	content_hash	Immutable template digest	-	-	VARCHAR(64)	Yes		FS-16
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-16
+
+62	offer_records	One candidate-specific immutable offer release				M5 RELEASE	One released offer per application; due date in future and before joining; no pre-offer approval gate	FS-15/16
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	offer_id	Stable primary key	PK	-	UUID	Yes		FS-15/16
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-15/16
+	application_id	Human-selected candidate	-	FK -> job_applications.application_id	UUID	Yes		FS-15/16
+	opening_id	Source opening	-	FK -> job_openings.opening_id	UUID	Yes		FS-15/16
+	selection_decision_id	Final selection authority	-	FK -> workflow_decisions.decision_id	UUID	Yes		FS-15/16
+	listing_version_id	Approved role/budget terms	-	FK -> job_listing_versions.listing_version_id	UUID	Yes		FS-15/16
+	template_version_id	Approved template	-	FK -> offer_templates.template_version_id	UUID	Yes		FS-15/16
+	offer_version	Candidate letter revision	-	-	INTEGER	Yes		FS-15/16
+	recipient_email	Confirmed address	-	-	VARCHAR(320)	Yes		FS-15/16
+	letter_storage_key	Immutable letter body	-	-	TEXT	Yes		FS-15/16
+	letter_hash	Content digest	-	-	VARCHAR(64)	Yes		FS-15/16
+	approved_amount_inr	Approved listing amount	-	-	NUMERIC(12,2)	Yes		FS-15/16
+	joining_date	Planned joining	-	-	DATE	Yes		FS-15/16
+	signed_copy_due_at	Future deadline before joining	-	-	TIMESTAMPTZ	Yes		FS-15/16
+	released_by_membership_id	HR actor	-	FK -> memberships.id	UUID	Yes		FS-15/16
+	released_at	Reservation instant	-	-	TIMESTAMPTZ	Yes		FS-15/16
+	status	PENDING_DELIVERY DELIVERED FAILED	-	-	VARCHAR(30)	Yes		FS-15/16
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-15/16
+
+63	offer_reservations	One capacity reservation created atomically at offer release				M5 RELEASE	Unique offer_id; lock opening; available = target - real fills - active reservations	FS-15/16
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	reservation_id	Stable primary key	PK	-	UUID	Yes		FS-15/16
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-15/16
+	offer_id	Exact offer	-	FK -> offer_records.offer_id	UUID	Yes		FS-15/16
+	opening_id	Capacity source	-	FK -> job_openings.opening_id	UUID	Yes		FS-15/16
+	application_id	Candidate	-	FK -> job_applications.application_id	UUID	Yes		FS-15/16
+	quantity	Exactly one	-	-	INTEGER	Yes		FS-15/16
+	status	ACTIVE RELEASED	-	-	VARCHAR(20)	Yes		FS-15/16
+	reserved_at	Release instant	-	-	TIMESTAMPTZ	Yes		FS-15/16
+	released_at	Future or withdrawal release	-	-	TIMESTAMPTZ	No		FS-15/16
+	release_reason	Reason for release	-	-	VARCHAR(100)	No		FS-15/16
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-15/16
+
+64	opening_capacity_ledger	Immutable reservation movements and future fill boundary				M5 RELEASE	Unique source_event_id; RESERVE at offer release, never selection	FS-15/16
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	capacity_entry_id	Stable primary key	PK	-	UUID	Yes		FS-15/16
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-15/16
+	opening_id	Opening	-	FK -> job_openings.opening_id	UUID	Yes		FS-15/16
+	reservation_id	Offer reservation	-	FK -> offer_reservations.reservation_id	UUID	No		FS-15/16
+	movement	RESERVE RELEASE or future FILL	-	-	VARCHAR(20)	Yes		FS-15/16
+	quantity	Positive units	-	-	INTEGER	Yes		FS-15/16
+	source_event_id	Exactly one business event	-	-	UUID	Yes		FS-15/16
+	occurred_at	Movement instant	-	-	TIMESTAMPTZ	Yes		FS-15/16
+
+65	retention_schedules	Due date per closed non-joining application or other approved class				M6 RELEASE	Unique (subject_type, subject_id); permanent listing history has no deletion schedule	FS-17
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	retention_schedule_id	Stable primary key	PK	-	UUID	Yes		FS-17
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-17
+	subject_type	APPLICATION or approved class	-	-	VARCHAR(40)	Yes		FS-17
+	subject_id	Exact record	-	-	UUID	Yes		FS-17
+	closure_at	Source closure instant	-	-	TIMESTAMPTZ	Yes		FS-17
+	policy_version_id	Owner retention rule	-	FK -> recruitment_policy_versions.policy_version_id	UUID	Yes		FS-17
+	due_at	Six calendar months after closure	-	-	TIMESTAMPTZ	Yes		FS-17
+	status	ACTIVE HELD DELETED FAILED	-	-	VARCHAR(30)	Yes		FS-17
+	last_checked_at	Due evaluation	-	-	TIMESTAMPTZ	No		FS-17
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-17
+
+66	legal_holds	Reasoned Admin hold on exact retention scope				M6 RELEASE	Active hold blocks deletion; retain hold history	FS-17
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	legal_hold_id	Stable primary key	PK	-	UUID	Yes		FS-17
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-17
+	scope_type	APPLICATION OPENING OFFER or DOCUMENT	-	-	VARCHAR(40)	Yes		FS-17
+	scope_id	Held object	-	-	UUID	Yes		FS-17
+	reason	Required rationale	-	-	TEXT	Yes		FS-17
+	placed_by_membership_id	Admin actor	-	FK -> memberships.id	UUID	Yes		FS-17
+	placed_at	Hold start	-	-	TIMESTAMPTZ	Yes		FS-17
+	status	ACTIVE RELEASED	-	-	VARCHAR(20)	Yes		FS-17
+	released_by_membership_id	Releasing Admin	-	FK -> memberships.id	UUID	No		FS-17
+	released_at	Release instant	-	-	TIMESTAMPTZ	No		FS-17
+	release_reason	Required reason	-	-	TEXT	No		FS-17
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-17
+
+67	export_requests	Scoped record export with second Admin for broad scope				M6 RELEASE	Broad approver != requester; same access projection as detail endpoints	FS-17
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	export_request_id	Stable primary key	PK	-	UUID	Yes		FS-17
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-17
+	requested_by_membership_id	Admin requester	-	FK -> memberships.id	UUID	Yes		FS-17
+	scope_type	Exact export scope	-	-	VARCHAR(40)	Yes		FS-17
+	scope_ids	Selected record IDs	-	-	JSONB	Yes		FS-17
+	purpose	Required export reason	-	-	TEXT	Yes		FS-17
+	broad_export	Second Admin required	-	-	BOOLEAN	Yes		FS-17
+	approved_by_membership_id	Different Admin	-	FK -> memberships.id	UUID	No		FS-17
+	status	REQUESTED APPROVED EXECUTED FAILED DENIED	-	-	VARCHAR(30)	Yes		FS-17
+	storage_ref	Restricted output	-	-	VARCHAR(255)	No		FS-17
+	execution_receipt	Real export proof	-	-	VARCHAR(255)	No		FS-17
+	completed_at	Execution instant	-	-	TIMESTAMPTZ	No		FS-17
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-17
+
+68	retention_deletion_runs	Actual scheduled deletion, hold deferral and provider proof				M6 RELEASE	Due row alone is not deletion; hold rechecked at commit	FS-17
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	deletion_run_id	Stable primary key	PK	-	UUID	Yes		FS-17
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	FS-17
+	retention_schedule_id	Due record	-	FK -> retention_schedules.retention_schedule_id	UUID	Yes		FS-17
+	legal_hold_id	Blocking hold	-	FK -> legal_holds.legal_hold_id	UUID	No		FS-17
+	status	DEFERRED DELETED FAILED	-	-	VARCHAR(30)	Yes		FS-17
+	attempted_at	Worker attempt	-	-	TIMESTAMPTZ	Yes		FS-17
+	completed_at	Actual completion	-	-	TIMESTAMPTZ	No		FS-17
+	deletion_receipt_ref	Storage/provider proof	-	-	VARCHAR(255)	No		FS-17
+	safe_error	Failure context	-	-	TEXT	No		FS-17
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		FS-17
+
+69	candidate_response_media	Audio/video assessment responses and transcription				FUTURE NO MIGRATION		MR-038/040
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	media_id	Stable primary key	PK	-	UUID	Yes		MR-038/040
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	MR-038/040
+	response_id	Source answer	-	FK -> candidate_responses.response_id	UUID	Yes		MR-038/040
+	storage_key	Restricted recording	-	-	TEXT	Yes		MR-038/040
+	transcript	Future derived text	-	-	TEXT	No		MR-038/040
+	status	Future processing state	-	-	VARCHAR(30)	Yes		MR-038/040
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		MR-038/040
+
+70	integrity_flags	Spoken/media-derived integrity advice				FUTURE NO MIGRATION		MR-040
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	flag_id	Stable primary key	PK	-	UUID	Yes		MR-040
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	MR-040
+	attempt_id	Future media attempt	-	FK -> stage_attempts.attempt_id	UUID	Yes		MR-040
+	advisory_id	Future advisory	-	FK -> ai_advisories.advisory_id	UUID	No		MR-040
+	flag_data	Future signal	-	-	JSONB	Yes		MR-040
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		MR-040
+
+71	offer_responses	Signed-copy acceptance decline cancellation or expiry				FUTURE NO MIGRATION		MR-058
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	offer_response_id	Stable primary key	PK	-	UUID	Yes		MR-058
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	MR-058
+	offer_id	Released offer	-	FK -> offer_records.offer_id	UUID	Yes		MR-058
+	response	Future response	-	-	VARCHAR(30)	Yes		MR-058
+	evidence_ref	Signed copy or HR reference	-	-	VARCHAR(255)	No		MR-058
+	responded_at	Actual response	-	-	TIMESTAMPTZ	No		MR-058
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		MR-058
+
+72	background_verification_cases	Post-acceptance provider case with real consent				FUTURE NO MIGRATION		MR-059/060
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	verification_case_id	Stable primary key	PK	-	UUID	Yes		MR-059/060
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	MR-059/060
+	offer_id	Accepted offer	-	FK -> offer_records.offer_id	UUID	Yes		MR-059/060
+	consent_document_id	Future consent	-	FK -> application_documents.document_id	UUID	No		MR-059/060
+	provider_case_id	SpringVerify reference	-	-	VARCHAR(255)	No		MR-059/060
+	status	Future case state	-	-	VARCHAR(30)	Yes		MR-059/060
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		MR-059/060
+
+73	background_verification_results	Advisory provider result and future human decision				FUTURE NO MIGRATION		MR-060
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	verification_result_id	Stable primary key	PK	-	UUID	Yes		MR-060
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	MR-060
+	verification_case_id	Case	-	FK -> background_verification_cases.verification_case_id	UUID	Yes		MR-060
+	result_data	Provider evidence	-	-	JSONB	Yes		MR-060
+	decision_id	Human decision	-	FK -> workflow_decisions.decision_id	UUID	No		MR-060
+	received_at	Provider instant	-	-	TIMESTAMPTZ	No		MR-060
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		MR-060
+
+74	onboarding_cases	External onboarding only after real signed acceptance and clearance				FUTURE NO MIGRATION		MR-061/064
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	onboarding_id	Stable primary key	PK	-	UUID	Yes		MR-061/064
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	MR-061/064
+	offer_id	Accepted offer	-	FK -> offer_records.offer_id	UUID	Yes		MR-061/064
+	verification_case_id	Required real verification	-	FK -> background_verification_cases.verification_case_id	UUID	No		MR-061/064
+	external_reference	Provider case	-	-	VARCHAR(255)	No		MR-061/064
+	status	Future outcome	-	-	VARCHAR(30)	Yes		MR-061/064
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		MR-061/064
+
+75	onboarding_tasks	Future external onboarding work				FUTURE NO MIGRATION		MR-062
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	onboarding_task_id	Stable primary key	PK	-	UUID	Yes		MR-062
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	MR-062
+	onboarding_id	Future case	-	FK -> onboarding_cases.onboarding_id	UUID	Yes		MR-062
+	owner_membership_id	Assigned owner	-	FK -> memberships.id	UUID	Yes		MR-062
+	status	Future task state	-	-	VARCHAR(30)	Yes		MR-062
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		MR-062
+
+76	account_activation_requests	Future work identity activation via Steward				FUTURE NO MIGRATION		MR-063
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	activation_request_id	Stable primary key	PK	-	UUID	Yes		MR-063
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	MR-063
+	onboarding_id	Future case	-	FK -> onboarding_cases.onboarding_id	UUID	Yes		MR-063
+	steward_reference	Confirmed identity action	-	-	VARCHAR(255)	No		MR-063
+	status	Future outcome	-	-	VARCHAR(30)	Yes		MR-063
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		MR-063
+
+77	employment_profiles	Limited employee profile only after completed onboarding				FUTURE NO MIGRATION		MR-065/066
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	employment_profile_id	Stable primary key	PK	-	UUID	Yes		MR-065/066
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	MR-065/066
+	onboarding_id	Completed case	-	FK -> onboarding_cases.onboarding_id	UUID	Yes		MR-065/066
+	staff_id	Employee reference	-	FK -> staff_directory_projection.staff_id	UUID	Yes		MR-065/066
+	profile_data	Future approved fields	-	-	JSONB	Yes		MR-065/066
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		MR-065/066
+
+78	employment_profile_history	Future field-level employee history				FUTURE NO MIGRATION		MR-066
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	history_id	Stable primary key	PK	-	UUID	Yes		MR-066
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	MR-066
+	employment_profile_id	Profile	-	FK -> employment_profiles.employment_profile_id	UUID	Yes		MR-066
+	changed_by_membership_id	Actor	-	FK -> memberships.id	UUID	Yes		MR-066
+	change_data	Versioned changes	-	-	JSONB	Yes		MR-066
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		MR-066
+
+79	employment_document_references	Future approved employee document links				FUTURE NO MIGRATION		MR-067
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	employment_document_id	Stable primary key	PK	-	UUID	Yes		MR-067
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	MR-067
+	employment_profile_id	Profile	-	FK -> employment_profiles.employment_profile_id	UUID	Yes		MR-067
+	document_id	Private document reference	-	FK -> application_documents.document_id	UUID	Yes		MR-067
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		MR-067
+
+80	position_fills	Real position fill only after completed onboarding				FUTURE NO MIGRATION		MR-068/069
+	Column	Purpose	PK	FK	Data Type	Required	Constraints / indexes	Source
+	position_fill_id	Stable primary key	PK	-	UUID	Yes		MR-068/069
+	organization_id	Trusted Pente organisation scope	-	FK -> organizations.id	UUID	Yes	Tenant FK; never client-authoritative	MR-068/069
+	onboarding_id	Completed case	-	FK -> onboarding_cases.onboarding_id	UUID	Yes		MR-068/069
+	opening_id	Opening	-	FK -> job_openings.opening_id	UUID	Yes		MR-068/069
+	capacity_entry_id	Future FILL movement	-	FK -> opening_capacity_ledger.capacity_entry_id	UUID	Yes		MR-068/069
+	created_at	Creation instant in UTC	-	-	TIMESTAMPTZ	Yes		MR-068/069
+
